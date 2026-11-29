@@ -23,6 +23,7 @@ interface PromotionModalProps {
 const ROOM_CLASS_OPTIONS: { id: RoomClass; label: string }[] = [
   { id: "haven", label: "Haven (22m²)" },
   { id: "signature", label: "Signature (28m²)" },
+  { id: "premier", label: "Premier · Cầm Bá Thước" },
 ];
 
 const BOOKING_TYPE_OPTIONS: { id: BookingType; label: string }[] = [

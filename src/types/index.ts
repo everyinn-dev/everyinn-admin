@@ -1,4 +1,5 @@
-export type RoomClass = "haven" | "signature";
+/** MP-3: premier = Every Inn Cầm Bá Thước (prop-02). Labels / colours: src/lib/roomClasses.ts */
+export type RoomClass = "haven" | "signature" | "premier";
 
 export type BookingType = "hourly" | "overnight" | "dayuse" | "custom";
 
@@ -381,6 +382,8 @@ export interface GanttBlockItem {
 
 export interface GanttRoomData {
   id: string;
+  /** MP-3: branch; the dashboard branch filter appears only when rooms of more than one branch are present */
+  propertyId?: string;
   roomNumber: string;
   name: string;
   roomClass: RoomClass;

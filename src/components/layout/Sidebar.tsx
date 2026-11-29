@@ -4,12 +4,28 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { filterSidebarManagerItems } from "@/lib/adminNav";
+import { getCachedRoomsClient } from "@/lib/localCache";
+import { classMeta, ROOM_CLASS_ORDER } from "@/lib/roomClasses";
 
 export const Sidebar: React.FC<{ isManager?: boolean; aiNavEnabled?: boolean }> = ({
   isManager = false,
   aiNavEnabled = false,
 }) => {
   const pathname = usePathname();
+  const [classLegend, setClassLegend] = React.useState<{ cls: string; count: number; numbers: string }[]>([
+    { cls: "haven", count: 3, numbers: "101, 201, 301" },
+    { cls: "signature", count: 3, numbers: "102, 202, 302" },
+  ]);
+  React.useEffect(() => {
+    const rooms = (getCachedRoomsClient() ?? []).filter((r) => r.is_active === 1);
+    if (rooms.length === 0) return;
+    const legend = ROOM_CLASS_ORDER.map((cls) => {
+      const list = rooms.filter((r) => r.room_class === cls);
+      return { cls, count: list.length, numbers: list.map((r) => r.room_number).join(", ") };
+    }).filter((x) => x.count > 0);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of the localStorage room cache after mount
+    setClassLegend(legend);
+  }, []);
 
   const baseNavItems = [
     {
@@ -175,20 +191,18 @@ export const Sidebar: React.FC<{ isManager?: boolean; aiNavEnabled?: boolean }> 
             Phân loại phòng
           </p>
           <div className="space-y-1.5 text-xs text-slate-700">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
-                <span>Haven (10P)</span>
-              </span>
-              <span className="text-[11px] text-slate-500 font-mono">101, 102...</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
-                <span>Signature (5P)</span>
-              </span>
-              <span className="text-[11px] text-slate-500 font-mono">x03</span>
-            </div>
+            {/* MP-3: from the cached Core room list (so Premier appears only once its branch is live) */}
+            {classLegend.map((c) => (
+              <div key={c.cls} className="flex items-center justify-between">
+                <span className="flex items-center gap-2 font-medium">
+                  <span className={`w-2.5 h-2.5 rounded-full ${classMeta(c.cls).dot}`}></span>
+                  <span>
+                    {classMeta(c.cls).label} ({c.count}P)
+                  </span>
+                </span>
+                <span className="text-[11px] text-slate-500 font-mono truncate max-w-[45%]">{c.numbers}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

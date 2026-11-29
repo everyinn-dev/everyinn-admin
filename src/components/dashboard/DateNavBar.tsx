@@ -4,6 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { Button } from "../ui/Button";
 import { getVnToday, getVnCurrentMonth } from "@/lib/timelineUtils";
+import { branchLabel, classMeta, ROOM_CLASS_ORDER } from "@/lib/roomClasses";
+import type { RoomClass } from "@/types";
 
 interface DateNavBarProps {
   viewMode: "month" | "day";
@@ -13,16 +15,17 @@ interface DateNavBarProps {
   currentDate: string; // YYYY-MM-DD
   onDateChange: (date: string) => void;
   onScrollToToday?: () => void;
-  roomFilter: "all" | "haven" | "signature";
-  onFilterChange: (filter: "all" | "haven" | "signature") => void;
+  roomFilter: "all" | RoomClass;
+  onFilterChange: (filter: "all" | RoomClass) => void;
+  /** MP-3: branch filter — rendered only when rooms of 2+ branches are on screen */
+  branches?: string[];
+  branchFilter?: string;
+  onBranchChange?: (propertyId: string) => void;
   onRefresh: () => void;
   isLoading?: boolean;
   onOpenRoomLockModal?: () => void;
-  roomCounts?: {
-    all: number;
-    haven: number;
-    signature: number;
-  };
+  /** `all` + one count per class present (classes with 0 rooms get no pill) */
+  roomCounts?: { all: number } & Partial<Record<RoomClass, number>>;
 }
 
 export const DateNavBar: React.FC<DateNavBarProps> = ({
@@ -39,6 +42,9 @@ export const DateNavBar: React.FC<DateNavBarProps> = ({
   isLoading = false,
   onOpenRoomLockModal,
   roomCounts,
+  branches = [],
+  branchFilter = "all",
+  onBranchChange,
 }) => {
   const vnToday = getVnToday();
   const vnCurrentMonth = getVnCurrentMonth();
@@ -217,8 +223,23 @@ export const DateNavBar: React.FC<DateNavBarProps> = ({
           )}
         </div>
 
-        {/* Right: Room Filter Pills & Refresh */}
-        <div className="flex items-center justify-between sm:justify-end gap-2.5">
+        {/* Right: Branch + Room Filter Pills & Refresh */}
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+          {branches.length > 1 && onBranchChange && (
+            <select
+              value={branchFilter}
+              onChange={(e) => onBranchChange(e.target.value)}
+              aria-label="Chi nhánh"
+              className="rounded-xl bg-white border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none focus:border-emerald-600"
+            >
+              <option value="all">Tất cả chi nhánh</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>
+                  {branchLabel(b)}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200 text-xs shadow-2xs">
             <button
               onClick={() => onFilterChange("all")}
@@ -230,26 +251,18 @@ export const DateNavBar: React.FC<DateNavBarProps> = ({
             >
               Tất cả {roomCounts ? `(${roomCounts.all})` : ""}
             </button>
-            <button
-              onClick={() => onFilterChange("haven")}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                roomFilter === "haven"
-                  ? "bg-white text-sky-800 border border-slate-200 shadow-2xs font-bold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Haven {roomCounts ? `(${roomCounts.haven})` : ""}
-            </button>
-            <button
-              onClick={() => onFilterChange("signature")}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                roomFilter === "signature"
-                  ? "bg-white text-purple-800 border border-slate-200 shadow-2xs font-bold"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Signature {roomCounts ? `(${roomCounts.signature})` : ""}
-            </button>
+            {ROOM_CLASS_ORDER.filter((c) => (roomCounts?.[c] ?? 0) > 0 || roomFilter === c).map((c) => (
+              <button
+                key={c}
+                onClick={() => onFilterChange(c)}
+                className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
+                  roomFilter === c ? "bg-white text-slate-900 border border-slate-200 shadow-2xs font-bold" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle ${classMeta(c).dot}`} />
+                {classMeta(c).label} {roomCounts ? `(${roomCounts[c] ?? 0})` : ""}
+              </button>
+            ))}
           </div>
 
           {/* Room Lock Button */}

@@ -376,7 +376,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "pattern": "^[a-z]{3,5}-\\d{3}$"
+            "pattern": "^[a-z]{3,8}-(\\d{3}|pre\\d{2})$"
           }
         }
       ],

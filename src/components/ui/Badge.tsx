@@ -1,9 +1,10 @@
 import React from "react";
 import { BookingStatus, BookingType, LoyaltyTier, RoomClass } from "@/types";
+import { classMeta } from "@/lib/roomClasses";
 
 interface BadgeProps {
   children?: React.ReactNode;
-  variant?: "default" | "hourly" | "overnight" | "dayuse" | "haven" | "signature" | "tier" | "status";
+  variant?: "default" | "hourly" | "overnight" | "dayuse" | "haven" | "signature" | "premier" | "tier" | "status";
   type?: BookingType;
   roomClass?: RoomClass;
   tier?: LoyaltyTier;
@@ -66,22 +67,12 @@ export const Badge: React.FC<BadgeProps> = ({
     }
   }
 
-  // Room Class badge
+  // Room Class badge (MP-3: registry, so a new class never renders as "Haven")
   if (roomClass) {
-    if (roomClass === "signature") {
-      return (
-        <span
-          className={`inline-flex items-center font-bold rounded-md bg-purple-50 text-purple-800 border border-purple-200 ${sizeClass} ${className}`}
-        >
-          Signature
-        </span>
-      );
-    }
+    const meta = classMeta(roomClass);
     return (
-      <span
-        className={`inline-flex items-center font-bold rounded-md bg-sky-50 text-sky-800 border border-sky-200 ${sizeClass} ${className}`}
-      >
-        Haven
+      <span className={`inline-flex items-center font-bold rounded-md border ${meta.softBadge} ${sizeClass} ${className}`}>
+        {meta.label}
       </span>
     );
   }

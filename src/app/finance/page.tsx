@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { getVnCurrentMonth } from "@/lib/timelineUtils";
 import { BASIS_OPTIONS, cellAt, columnAt, summarize } from "@/lib/financeView";
 import type { RevenueBasis, RevenueCell, RevenueMatrix } from "@/types/finance";
+import { classMeta } from "@/lib/roomClasses";
 
 const MAX_MONTHS = 24;
 const DEFAULT_MONTHS_BACK = 3;
@@ -313,7 +314,7 @@ export default function FinancePage() {
                   <tr key={r.roomId} className="group">
                     <th scope="row" className={`${stickyCol} bg-white group-hover:bg-slate-50 border-b border-r border-slate-100 px-4 py-2 text-left font-bold text-slate-800 whitespace-nowrap`}>
                       <span className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${r.roomClass === "signature" ? "bg-purple-500" : "bg-sky-500"}`} />
+                        <span className={`w-2 h-2 rounded-full ${classMeta(r.roomClass).dot}`} />
                         {r.roomNumber}
                       </span>
                     </th>

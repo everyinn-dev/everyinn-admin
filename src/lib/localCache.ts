@@ -158,7 +158,9 @@ export function onSessionExpired(callback: (reason: string) => void): () => void
 
 export interface DashboardPrefs {
   viewMode: "month" | "day";
-  roomFilter: "all" | "haven" | "signature";
+  roomFilter: "all" | "haven" | "signature" | "premier";
+  /** MP-3: "all" or a Booking Core property id */
+  branchFilter?: string;
 }
 
 export interface BookingsFilterState {
