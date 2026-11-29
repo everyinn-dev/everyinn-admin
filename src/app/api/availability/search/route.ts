@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, coreErrorResponse } from "@/lib/cores";
 import { toLegacyRoom, type CoreAvailabilitySearchResponse } from "@/lib/coreMappers";
+import { isRoomClass } from "@/lib/roomClasses";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,7 +38,9 @@ export async function POST(req: NextRequest) {
     const earlyCheckinHours = Math.max(0, Math.round(Number(body.earlyCheckinHours) || 0));
     const lateCheckoutHours = Math.max(0, Math.round(Number(body.lateCheckoutHours) || 0));
     const numGuests = Math.max(1, Math.round(Number(body.numGuests) || 2));
-    const roomClass = body.roomClass === "haven" || body.roomClass === "signature" ? body.roomClass : undefined;
+    const roomClass = isRoomClass(body.roomClass) ? body.roomClass : undefined;
+    // MP-3: optional branch filter (absent = every active branch)
+    const propertyId = typeof body.propertyId === "string" && /^[a-z0-9-]{1,64}$/.test(body.propertyId) ? body.propertyId : undefined;
 
     const res = await bookingCore.post<CoreAvailabilitySearchResponse>("/internal/v1/availability/search", {
       staff,
@@ -49,6 +52,7 @@ export async function POST(req: NextRequest) {
         lateCheckoutHours,
         numGuests,
         ...(roomClass ? { roomClass } : {}),
+        ...(propertyId ? { propertyId } : {}),
         // LSB-5: same view as the guest's — public promotion price, overnight add-on chips, "còn N phòng" per shift
         applyPublicPromotions: true,
         ...(bookingType === "overnight" ? { includeAddons: true, includeShiftSummary: true } : {}),

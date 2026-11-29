@@ -397,7 +397,7 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
               </div>
               {numGuests > 2 && (
                 <p className="text-[11px] text-indigo-700 font-semibold mt-1">
-                  💡 Từ khách thứ 3: Chỉ hiển thị hạng phòng Signature (+150k/khách/đêm).
+                  💡 Từ khách thứ 3: Chỉ hiển thị hạng phòng Signature / Premier (+150k/khách/đêm).
                 </p>
               )}
             </div>
@@ -412,9 +412,10 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
                 onChange={(e) => setRoomClassFilter(e.target.value as "all" | RoomClass)}
                 className="rounded-xl bg-white border border-slate-300 px-3.5 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 shadow-2xs"
               >
-                <option value="all">Tất cả hạng phòng (Haven & Signature)</option>
+                <option value="all">Tất cả hạng phòng</option>
                 <option value="haven">🌿 Chỉ hạng Haven (Tối đa 2 khách)</option>
                 <option value="signature">✨ Chỉ hạng Signature (Tối đa 4 khách)</option>
+                <option value="premier">👑 Chỉ hạng Premier · Cầm Bá Thước (Tối đa 4 khách)</option>
               </select>
             </div>
           </div>

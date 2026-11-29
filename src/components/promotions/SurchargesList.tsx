@@ -55,7 +55,7 @@ export const SurchargesList: React.FC<SurchargesListProps> = ({
             Cấu Hình Phụ Thu Ngày Lễ & Phụ Phí Khách Thêm (Master Data)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Tự động bóc tách phụ thu lễ theo từng đêm lưu trú (Stay Date) và phụ phí người thứ 3+ cho hạng Signature.
+            Tự động bóc tách phụ thu lễ theo từng đêm lưu trú (Stay Date) và phụ phí người thứ 3+ cho hạng Signature / Premier (mỗi chi nhánh một quy tắc).
           </p>
         </div>
         <Button variant="primary" size="sm" onClick={onCreateNew}>

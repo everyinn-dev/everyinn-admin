@@ -4,7 +4,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
-import { clearAllCache } from "@/lib/localCache";
+import { clearAllCache, getCachedRoomsClient } from "@/lib/localCache";
+import { branchLabel } from "@/lib/roomClasses";
 
 interface TopbarProps {
   staff?: {
@@ -18,6 +19,13 @@ export const Topbar: React.FC<TopbarProps> = ({ staff }) => {
   const router = useRouter();
   const [timeStr, setTimeStr] = useState<string>("");
   const [dateStr, setDateStr] = useState<string>("");
+  // MP-3: one line per live branch (from the cached Core room list); prop-01 only until the 2nd branch goes live
+  const [branchLine, setBranchLine] = useState<string>("Chi nhánh Phan Xích Long · Cầu Kiệu (Phú Nhuận)");
+  useEffect(() => {
+    const ids = [...new Set((getCachedRoomsClient() ?? []).filter((r) => r.is_active === 1).map((r) => r.property_id))].sort();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one read of the localStorage room cache after mount
+    if (ids.length > 1) setBranchLine(`${ids.length} chi nhánh · ${ids.map((id) => branchLabel(id)).join(" · ")}`);
+  }, []);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
@@ -78,7 +86,7 @@ export const Topbar: React.FC<TopbarProps> = ({ staff }) => {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 font-medium leading-none">
-              Chi nhánh Phan Xích Long · Cầu Kiệu (Phú Nhuận)
+              {branchLine}
             </p>
           </div>
         </Link>

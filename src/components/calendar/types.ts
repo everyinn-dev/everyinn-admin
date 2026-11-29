@@ -23,7 +23,8 @@ export interface CalendarRoom {
   id: string;
   name: string;
   roomNumber: string;
-  roomClass: "haven" | "signature";
+  propertyId?: string;
+  roomClass: "haven" | "signature" | "premier";
   days: CalendarDay[];
 }
 
@@ -45,7 +46,7 @@ export interface CalendarSelection {
 }
 
 export const PLAN_LABEL: Record<CalendarPlan, string> = { overnight: "Qua đêm", combo3h: "Combo 3h", dayroom: "Theo ngày" };
-export const CLASS_LABEL: Record<CalendarRoom["roomClass"], string> = { haven: "Haven", signature: "Signature" };
+export const CLASS_LABEL: Record<CalendarRoom["roomClass"], string> = { haven: "Haven", signature: "Signature", premier: "Premier" };
 export const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

@@ -35,6 +35,8 @@ import type { DiscountType, Promotion, PromotionCategory, PromotionBadgeColor } 
 
 export interface CoreRoom {
   id: string;
+  /** MP-2: branch (Booking Core properties.id) */
+  propertyId?: string;
   roomNumber: string;
   name: string;
   roomClass: RoomClass;
@@ -128,6 +130,7 @@ export interface CoreGantt {
 
 export interface CoreRateRule {
   id: string | number;
+  propertyId?: string;
   roomClass: RoomClass;
   ratePlanCode: "combo3h" | "combo6h" | "overnight" | "dayroom" | "custom" | string;
   bookingType?: Exclude<BookingType, "custom">;
@@ -250,7 +253,7 @@ const nz = <T>(v: T | null | undefined): T | undefined => (v === null || v === u
 export function toLegacyRoom(r: CoreRoom, propertyId = "every-inn"): Room {
   return {
     id: r.id,
-    property_id: propertyId,
+    property_id: r.propertyId ?? propertyId,
     room_number: r.roomNumber || r.name,
     name: r.name,
     room_class: r.roomClass,
@@ -271,7 +274,7 @@ export function toLegacyPricingRule(r: CoreRateRule, propertyId = "every-inn", i
   if (r.ratePlanCode === "custom") return null;
   return {
     id: typeof r.id === "number" ? r.id : index + 1,
-    property_id: propertyId,
+    property_id: r.propertyId ?? propertyId,
     room_class: r.roomClass,
     booking_type: (r.bookingType || r.ratePlanCode) as any,
     base_duration_hours: r.baseDurationHours,
@@ -296,7 +299,7 @@ export function toLegacySurchargeRule(s: CoreSurchargeRuleDto): SurchargeRule {
     start_date: s.startDate,
     end_date: s.endDate,
     applicable_days_of_week: s.applicableDaysOfWeek || [0, 1, 2, 3, 4, 5, 6],
-    applicable_room_classes: s.applicableRoomClasses || ["haven", "signature"],
+    applicable_room_classes: s.applicableRoomClasses || ["haven", "signature", "premier"],
     applicable_booking_types: s.applicableBookingTypes || ["hourly", "overnight", "dayuse", "custom"],
     priority: s.priority ?? 0,
     is_active: s.isActive ? 1 : 0,
@@ -400,6 +403,7 @@ export function toLegacyRoomBlock(b: CoreBlock) {
 export function toGanttRoom(r: CoreGantt["rooms"][number], includeDetail: boolean): GanttRoomData {
   return {
     id: r.id,
+    propertyId: r.propertyId,
     roomNumber: r.roomNumber,
     name: r.name,
     roomClass: r.roomClass,
