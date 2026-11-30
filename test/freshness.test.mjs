@@ -30,3 +30,8 @@ test("booking form totals come from Core (calendar date prices included); the ho
   assert.match(hook, /cache: "no-store"/);
   assert.match(hook, /\/api\/availability\/search/);
 });
+
+test("price writes that set absolute values retry once on a Core timeout (a repeat is a no-op)", () => {
+  assert.match(src("../src/app/api/room-rates/route.ts"), /maxAttempts: 2/);
+  assert.match(src("../src/app/api/rate-overrides/route.ts"), /maxAttempts: 2/);
+});

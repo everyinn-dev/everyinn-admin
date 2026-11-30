@@ -14,7 +14,7 @@ export async function PUT(req: NextRequest) {
     if (staff.role !== "manager") return NextResponse.json({ error: "Chỉ quản lý được đổi giá niêm yết." }, { status: 403 });
     const body = roomRatesBody((await req.json().catch(() => ({}))) as Record<string, unknown>);
     if (!body) return NextResponse.json({ error: "Chọn phòng và nhập giá hợp lệ." }, { status: 400 });
-    const res = await bookingCore.put("/internal/v1/room-rates", { staff, body });
+    const res = await bookingCore.put("/internal/v1/room-rates", { staff, body, maxAttempts: 2 }); // absolute prices: a retry after a timeout is a no-op
     return NextResponse.json(res.data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return coreErrorResponse(error);
