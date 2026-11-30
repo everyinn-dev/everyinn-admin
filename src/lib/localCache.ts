@@ -92,7 +92,8 @@ export const CACHE_TTL = {
 export const CACHE_KEY = {
   STAFF_IDENTITY: "staff_identity",
   ROOMS: "master_rooms",
-  PRICING_RULES: "master_pricing_rules",
+  /** RP-3: v2 = may carry per-room rules (room_id); the bump drops caches written before that. */
+  PRICING_RULES: "master_pricing_rules_v2",
   CONFIGS: "master_configs",
   STAFF_LIST: "master_staff_list",
   /** Dashboard UI prefs (no TTL — use localStorage directly for these) */
@@ -120,6 +121,8 @@ export interface StaffIdentity {
   role: string;
   expiresAt: number; // Unix ms timestamp when JWT expires
   aiNavEnabled?: boolean;
+  /** RP-3: ROOM_PRICING_ENABLED (per-room list price UI) */
+  roomPricingEnabled?: boolean;
 }
 
 export interface StaffOption {

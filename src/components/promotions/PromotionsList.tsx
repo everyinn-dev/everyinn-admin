@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Promotion, PromotionCategory, PromotionBadgeColor } from "@/types/promotions";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
+import { useRooms, roomNumberMap } from "@/lib/useRooms";
 
 interface PromotionsListProps {
   promotions: Promotion[];
@@ -39,6 +40,9 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const todayStr = new Date().toISOString().slice(0, 10);
+  // RP-3: room numbers for room-limited promotions (rooms load only when one exists)
+  const hasRoomLimits = promotions.some((p) => (p.applicable_room_ids?.length ?? 0) > 0);
+  const roomNumbers = roomNumberMap(useRooms(hasRoomLimits));
 
   // Filter promotions
   const filteredPromotions = promotions.filter((p) => {
@@ -324,6 +328,11 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold uppercase text-[10px]">
                         {p.applicable_room_classes.join(", ")}
                       </span>
+                      {p.applicable_room_ids && p.applicable_room_ids.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[10px]">
+                          Phòng: {p.applicable_room_ids.map((id) => roomNumbers[id] ?? id).join(", ")}
+                        </span>
+                      )}
                       {p.min_order_amount > 0 && (
                         <span className="text-slate-400">
                           • Đơn từ {p.min_order_amount.toLocaleString("vi-VN")}đ

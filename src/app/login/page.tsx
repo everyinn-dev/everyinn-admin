@@ -48,6 +48,7 @@ function LoginForm() {
           role: data.staff.role,
           expiresAt: data.staff.expiresAt || (Date.now() + 86400 * 1000),
           aiNavEnabled: Boolean(data.features?.aiNavEnabled ?? data.staff.aiNavEnabled),
+          roomPricingEnabled: Boolean(data.features?.roomPricingEnabled ?? data.staff.roomPricingEnabled), // RP-3
         });
       }
 

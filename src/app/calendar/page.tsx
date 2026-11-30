@@ -12,7 +12,8 @@ import { useToast } from "@/components/ui/Toast";
 import { RateOverrideDrawer } from "@/components/calendar/RateOverrideDrawer";
 import { StopSellModal } from "@/components/calendar/StopSellModal";
 import { BookingWindowCard } from "@/components/calendar/BookingWindowCard";
-import { CLASS_LABEL, PLAN_LABEL, WEEKDAY, addDays, dm, weekdayOf, type CalendarMatrix, type CalendarPlan, type CalendarSelection } from "@/components/calendar/types";
+import { RoomListPriceDrawer } from "@/components/calendar/RoomListPriceDrawer";
+import { CLASS_LABEL, PLAN_LABEL, WEEKDAY, addDays, dm, weekdayOf, type CalendarMatrix, type CalendarPlan, type CalendarRoom, type CalendarSelection } from "@/components/calendar/types";
 import { subscribeToSyncEvents, notifyDataChanged } from "@/lib/syncEvents";
 
 const SPAN = 31;
@@ -27,19 +28,24 @@ export default function CalendarPage() {
   const [data, setData] = useState<CalendarMatrix | null>(null);
   const [loading, setLoading] = useState(true);
   const [isManager, setIsManager] = useState(false);
+  const [roomPricingFlag, setRoomPricingFlag] = useState(false); // RP-3: ROOM_PRICING_ENABLED
   const [anchor, setAnchor] = useState<Cell | null>(null);
   const [focus, setFocus] = useState<Cell | null>(null);
   const [pending, setPending] = useState(false); // touch: waiting for the second tap
   const [dragging, setDragging] = useState(false);
   const [panel, setPanel] = useState<"price" | "close" | null>(null);
+  const [listPriceRoom, setListPriceRoom] = useState<{ room: CalendarRoom; selected: CalendarRoom[] } | null>(null); // RP-3
   const [confirm, setConfirm] = useState<"reopen" | "clear" | null>(null);
   const [busy, setBusy] = useState(false);
   const etag = useRef<string | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/me")
-      .then((r) => (r.ok ? (r.json() as Promise<{ staff?: { role?: string } | null }>) : null))
-      .then((me) => setIsManager(me?.staff?.role === "manager"))
+      .then((r) => (r.ok ? (r.json() as Promise<{ staff?: { role?: string } | null; features?: { roomPricingEnabled?: boolean } }>) : null))
+      .then((me) => {
+        setIsManager(me?.staff?.role === "manager");
+        setRoomPricingFlag(me?.features?.roomPricingEnabled === true);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -156,6 +162,14 @@ export default function CalendarPage() {
     setPanel(null);
     clearSel();
     notifyDataChanged("ROOM_BLOCKS_CHANGED");
+    void load(true);
+  };
+  // RP-3: per-room list price UI — only with ROOM_PRICING_ENABLED and for managers
+  const listPriceUi = roomPricingFlag && isManager;
+  const listPriceDone = () => {
+    setListPriceRoom(null);
+    clearSel();
+    etag.current = null; // list prices bump the catalog; force a full reload
     void load(true);
   };
 
@@ -281,6 +295,14 @@ export default function CalendarPage() {
                           <th scope="row" className="sticky left-0 z-10 bg-white border-b border-r border-slate-200 px-3 py-2 text-left font-bold text-slate-800 whitespace-nowrap">
                             {room.roomNumber}
                             <span className="block text-[10px] font-medium text-slate-500">{room.name}</span>
+                            {listPriceUi && room.listRates ? (
+                              <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-600">
+                                <span title={`Giá niêm yết ${PLAN_LABEL[plan]}`}>{k(room.listRates[plan] ?? null)}</span>
+                                <button type="button" onClick={() => setListPriceRoom({ room, selected: [room] })} className="h-6 w-6 rounded-md hover:bg-slate-100" aria-label={`Sửa giá niêm yết phòng ${room.roomNumber}`}>
+                                  ✏️
+                                </button>
+                              </span>
+                            ) : null}
                           </th>
                           {room.days.map((day, d) => {
                             const rate = day.rates[plan];
@@ -300,6 +322,7 @@ export default function CalendarPage() {
                                 title={[
                                   `${room.name} · ${dm(day.date)}`,
                                   rate.override ? `Giá theo lịch ${rate.price?.toLocaleString("vi-VN")}đ (niêm yết ${rate.listPrice?.toLocaleString("vi-VN")}đ)${rate.override.note ? ` — ${rate.override.note}` : ""}` : `Giá niêm yết ${rate.price?.toLocaleString("vi-VN")}đ`,
+                                  listPriceUi && rate.listSource ? (rate.listSource === "room" ? "Niêm yết (phòng)" : "Niêm yết (hạng)") : "",
                                   closed ? `${data.blockTypes.find((b) => b.code === closed.blockType)?.label ?? "Đóng"}: ${closed.reason}` : "",
                                   ...partial.map((c) => `Khoá một phần (${data.blockTypes.find((b) => b.code === c.blockType)?.label ?? "Khoá"}) ${hm(c.from)}–${hm(c.to)}: ${c.reason}`),
                                   day.bookings ? `${day.bookings} đặt phòng` : "",
@@ -400,6 +423,11 @@ export default function CalendarPage() {
                     <button type="button" onClick={() => setPanel("close")} className="h-10 px-4 rounded-xl bg-amber-500 text-white text-sm font-bold">
                       ⛔ Đóng bán
                     </button>
+                    {listPriceUi && selection.rooms[0] ? (
+                      <button type="button" onClick={() => setListPriceRoom({ room: selection.rooms[0]!, selected: selection.rooms })} className="h-10 px-4 rounded-xl border border-emerald-300 bg-emerald-50 text-sm font-bold text-emerald-800">
+                        🏷 Giá niêm yết
+                      </button>
+                    ) : null}
                     {closuresInSel.length > 0 ? (
                       <button type="button" onClick={() => setConfirm("reopen")} className="h-10 px-4 rounded-xl border border-slate-300 text-sm font-bold text-slate-800">
                         ✅ Mở bán lại
@@ -423,6 +451,16 @@ export default function CalendarPage() {
 
       {panel === "price" && selection && data ? <RateOverrideDrawer selection={selection} plans={data.ratePlans} defaultPlan={plan} onClose={() => setPanel(null)} onDone={done} /> : null}
       {panel === "close" && selection && data ? <StopSellModal selection={selection} blockTypes={data.blockTypes} onClose={() => setPanel(null)} onDone={done} /> : null}
+      {listPriceUi && listPriceRoom && data ? (
+        <RoomListPriceDrawer
+          room={listPriceRoom.room}
+          selectedRooms={listPriceRoom.selected}
+          allRooms={data.rooms}
+          roomPricingEnabled={data.roomPricing?.enabled === true}
+          onClose={() => setListPriceRoom(null)}
+          onDone={listPriceDone}
+        />
+      ) : null}
     </AdminShell>
   );
 }

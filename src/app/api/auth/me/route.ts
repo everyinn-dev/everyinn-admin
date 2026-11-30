@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
 import { getCurrentStaff, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { verifyStaffJwt } from "@/lib/jwt";
-import { isAiNavEnabled } from "@/lib/features";
+import { isAiNavEnabled, isRoomPricingEnabled } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,7 @@ export async function GET() {
     const payload = token ? await verifyStaffJwt(token) : null;
     const expiresAt = payload?.exp ? payload.exp * 1000 : Date.now() + 86400 * 1000;
     const aiNavEnabled = await isAiNavEnabled();
+    const roomPricingEnabled = await isRoomPricingEnabled(); // RP-3
 
     return NextResponse.json({
       authenticated: true,
@@ -31,9 +32,11 @@ export async function GET() {
         role: staff.role,
         expiresAt,
         aiNavEnabled,
+        roomPricingEnabled,
       },
       features: {
         aiNavEnabled,
+        roomPricingEnabled,
       },
     });
   } catch (error) {

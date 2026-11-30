@@ -99,6 +99,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
       return calculatePrice({
         bookingType: hold.bookingType,
         roomClass: room.room_class,
+        roomId: room.id, // RP-3
         checkinAt: checkinDateObj,
         checkoutAt: checkoutDateObj,
         earlyCheckinHours: hold.earlyCheckinHours,
@@ -117,6 +118,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
     hold.lateCheckoutHours,
     hold.numGuests,
     room.room_class,
+    room.id,
     checkinDateObj,
     checkoutDateObj,
     pricingRules,
@@ -128,6 +130,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
       return calculatePrice({
         bookingType: hold.bookingType,
         roomClass: room.room_class,
+        roomId: room.id, // RP-3
         checkinAt: checkinDateObj,
         checkoutAt: checkoutDateObj,
         earlyCheckinHours: hold.earlyCheckinHours,
@@ -146,6 +149,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
     hold.lateCheckoutHours,
     hold.numGuests,
     room.room_class,
+    room.id,
     checkinDateObj,
     checkoutDateObj,
     pricingRules,
@@ -352,6 +356,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
           {/* 2. Promotion Selector */}
           <PromotionSelector
             roomClass={room.room_class}
+            roomId={room.id}
             bookingType={hold.bookingType}
             checkinAt={checkinDateObj}
             checkoutAt={checkoutDateObj}

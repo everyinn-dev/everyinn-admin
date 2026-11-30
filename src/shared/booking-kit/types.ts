@@ -30,7 +30,28 @@ export interface Storefront {
   overnight: { window_start: string; window_end: string; max_addon_hours: number; shifts: OvernightShift[] };
   dayuse: { checkin: string; checkout: string };
   bookingWindow: { today: string; maxAdvanceDays: number; maxDate: string; minLeadMinutes: number };
-  publicPromotions: { id: string; name: string; discountType: "percentage" | "fixed_amount"; discountValue: number; description: string | null }[];
+  /** RP-2: each selling room's own list price (room price while room pricing is on, else its class price); absent on an older Core */
+  roomRates?: Record<string, ClassRates>;
+  /** RP-2: true = Core prices every room by its own list price */
+  roomPricing?: { enabled: boolean };
+  publicPromotions: PublicPromotion[];
+}
+
+/** Public promotion as the storefront shows it (no code). Core applies it at quote time; these fields only describe it. */
+export interface PublicPromotion {
+  id: string;
+  name: string;
+  discountType: "percentage" | "fixed_amount";
+  discountValue: number;
+  description: string | null;
+  maxDiscountAmount?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  applicableRoomClasses?: RoomClass[];
+  /** RP-2: only these rooms; empty / absent = every room of applicableRoomClasses */
+  applicableRoomIds?: string[];
+  applicableBookingTypes?: string[];
+  applicableDaysOfWeek?: number[];
 }
 
 export interface AddonOption {

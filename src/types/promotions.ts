@@ -37,6 +37,8 @@ export interface Promotion {
   max_discount_amount?: number | null;
   min_order_amount: number;
   applicable_room_classes: RoomClass[];
+  /** RP-3: only these room ids; empty / absent = every room of applicable_room_classes */
+  applicable_room_ids?: string[];
   applicable_booking_types: BookingType[];
   applicable_loyalty_tiers: LoyaltyTier[];
   applicable_days_of_week?: number[];
@@ -62,6 +64,10 @@ export interface Promotion {
 
 export interface PromotionEvaluationContext {
   roomClass: RoomClass;
+  /** RP-3: the selected room, checked against applicable_room_ids */
+  roomId?: string;
+  /** RP-3: room id → room number, only for the "Chỉ áp dụng cho phòng …" reason */
+  roomLabels?: Record<string, string>;
   bookingType: BookingType;
   checkinAt: Date;
   checkoutAt?: Date;

@@ -79,6 +79,17 @@ export function evaluatePromotion(
     };
   }
 
+  // 4b. RP-3: room limit (only when the caller knows the room; Core re-checks with PROMOTION_ROOM)
+  const roomIds = promo.applicable_room_ids ?? [];
+  if (roomIds.length > 0 && ctx.roomId !== undefined && !roomIds.includes(ctx.roomId)) {
+    return {
+      eligible: false,
+      reason: `Chỉ áp dụng cho phòng ${roomIds.map((id) => ctx.roomLabels?.[id] ?? id).join(", ")}.`,
+      discountAmount: 0,
+      finalPrice: basePrice,
+    };
+  }
+
   // 5. Check booking type
   if (promo.applicable_booking_types.length > 0) {
     const isMatchingType = promo.applicable_booking_types.some((t) => {

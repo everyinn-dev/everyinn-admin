@@ -176,6 +176,16 @@ export interface CoreSurchargeRuleEnvelope {
   surchargeRule: CoreSurchargeRuleDto;
 }
 
+/** RP-3: Booking Core RoomRate — one room's own list price for one rate plan. */
+export interface CoreRoomRate {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  ratePlanCode: string;
+  basePrice: number;
+  version: number;
+}
+
 export interface CoreCatalog {
   catalogVersion: number | string;
   property?: { id: string; name: string; address: string } | null;
@@ -183,6 +193,10 @@ export interface CoreCatalog {
   rateRules?: CoreRateRule[];
   pricingRules?: CoreRateRule[];
   surchargeRules?: CoreSurchargeRuleDto[];
+  /** RP-3: Booking Core booking_configs.room_pricing (absent on an older Core = off) */
+  roomPricing?: { enabled: boolean };
+  /** RP-3: active per-room list prices (priced only while roomPricing.enabled) */
+  roomRates?: CoreRoomRate[];
   bookingRules: BookingRulesConfig & { max_stay_hours?: number; require_social_account?: boolean; version?: number };
   hourlyCheckinSlots: { slots: number[]; version?: number; minHour?: number; maxHour?: number };
   inventoryPolicy: { slotMinutes?: number; turnoverMinutes?: number; turnoverBufferMinutes?: number; conflictRule?: string; timezone?: string };
@@ -284,6 +298,29 @@ export function toLegacyPricingRule(r: CoreRateRule, propertyId = "every-inn", i
     created_at: r.updatedAt,
     notes: r.notes,
   };
+}
+
+/**
+ * RP-3: per-room pricing rules for the booking-form estimate. Only while Core prices by room
+ * (`catalog.roomPricing.enabled`): each room rate becomes a clone of its class rule (same plan, same branch) with
+ * `room_id` set and the room's own `base_price`. Ids are offset so they never collide with the class rules.
+ */
+export function toLegacyRoomPricingRules(catalog: CoreCatalog, propertyId = "every-inn"): PricingRule[] {
+  if (!catalog.roomPricing?.enabled) return [];
+  const classRules = (catalog.rateRules || catalog.pricingRules || []).filter((r) => r.isActive);
+  const rooms = new Map(catalog.rooms.map((r) => [r.id, r]));
+  const out: PricingRule[] = [];
+  for (const rate of catalog.roomRates ?? []) {
+    const room = rooms.get(rate.roomId);
+    if (!room) continue;
+    const classRule = classRules.find(
+      (r) => r.roomClass === room.roomClass && r.ratePlanCode === rate.ratePlanCode && (!r.propertyId || r.propertyId === rate.propertyId)
+    );
+    const legacy = classRule ? toLegacyPricingRule(classRule, propertyId) : null;
+    if (!legacy) continue;
+    out.push({ ...legacy, id: 100_000 + out.length + 1, room_id: room.id, base_price: rate.basePrice });
+  }
+  return out;
 }
 
 export function toLegacySurchargeRule(s: CoreSurchargeRuleDto): SurchargeRule {
@@ -938,6 +975,8 @@ export interface CorePromotionDto {
   maxDiscountAmount: number | null;
   minOrderAmount: number;
   applicableRoomClasses: RoomClass[];
+  /** RP-3: only these rooms; empty = every room of applicableRoomClasses */
+  applicableRoomIds?: string[];
   applicableBookingTypes: BookingType[];
   applicableRatePlanCodes?: string[];
   applicableLoyaltyTiers?: string[];
@@ -983,6 +1022,16 @@ export interface CoreCategoryEnvelope {
   category: CoreCategoryDto;
 }
 
+/**
+ * RP-3: legacy `applicable_room_ids` / Core `applicableRoomIds` from a BFF body → Core value. An explicit [] is kept
+ * (it clears the room limit); undefined means "not sent" so PATCH leaves Core's value alone.
+ */
+export function applicableRoomIdsFromBody(body: Record<string, unknown>): string[] | undefined {
+  const raw = body.applicable_room_ids ?? body.applicableRoomIds;
+  if (!Array.isArray(raw)) return undefined;
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && id.length > 0))];
+}
+
 export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: number } {
   return {
     id: p.id,
@@ -999,6 +1048,7 @@ export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: n
     max_discount_amount: p.maxDiscountAmount ?? undefined,
     min_order_amount: p.minOrderAmount,
     applicable_room_classes: p.applicableRoomClasses,
+    applicable_room_ids: p.applicableRoomIds ?? [],
     applicable_booking_types: p.applicableBookingTypes,
     applicable_loyalty_tiers: (p.applicableLoyaltyTiers || []).map((t) => (t === "not_member" ? "new" : t)) as LoyaltyTier[],
     applicable_days_of_week: p.applicableDaysOfWeek ?? [0, 1, 2, 3, 4, 5, 6],

@@ -5,3 +5,5 @@ TELEGRAM_CHAT_ID=""
 # Optional: set to "true" locally to show AI Receptionist menu entries ("Hộp Thư AI", "Cấu Hình AI", mobile "AI")
 AI_NAV_ENABLED="true"
 
+# RP-3: set to "true" locally to show the per-room list price UI (calendar "Giá niêm yết", promotion room chips)
+ROOM_PRICING_ENABLED="true"

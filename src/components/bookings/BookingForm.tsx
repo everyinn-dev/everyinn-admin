@@ -241,6 +241,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
       return calculatePrice({
         bookingType,
         roomClass: selectedRoom.room_class,
+        roomId: selectedRoom.id, // RP-3: per-room list price when Core prices by room
         checkinAt: calculatedCheckinAt,
         checkoutAt: calculatedCheckoutAt,
         earlyCheckinHours: calculatedEarlyHours,
@@ -841,6 +842,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
       {selectedRoom && rawPricing && (
         <PromotionSelector
           roomClass={selectedRoom.room_class}
+          roomId={selectedRoom.id}
           bookingType={bookingType}
           checkinAt={calculatedCheckinAt}
           checkoutAt={calculatedCheckoutAt}

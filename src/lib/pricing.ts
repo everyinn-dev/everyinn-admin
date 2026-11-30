@@ -10,6 +10,8 @@ import type {
 export interface PricingCalculationInput {
   bookingType: BookingType;
   roomClass: RoomClass;
+  /** RP-3: prefer this room's own rule (room_id) over the class rule */
+  roomId?: string;
   checkinAt: Date;
   checkoutAt: Date;
   earlyCheckinHours?: number;
@@ -133,12 +135,30 @@ export function matchesBookingType(ruleBookingType: string, targetBookingType: B
 }
 
 /**
+ * RP-3: the rule for a room class + booking type. A rule with `room_id` is used only for that room (and wins over
+ * the class rule); class lookups (no roomId, or no room rule) ignore room-specific rules.
+ */
+export function findPricingRule(
+  pricingRules: PricingRule[],
+  roomClass: RoomClass,
+  bookingType: BookingType,
+  roomId?: string
+): PricingRule | undefined {
+  const matches = (r: PricingRule) => r.room_class === roomClass && matchesBookingType(r.booking_type, bookingType);
+  return (
+    (roomId ? pricingRules.find((r) => r.room_id === roomId && matches(r)) : undefined) ??
+    pricingRules.find((r) => !r.room_id && matches(r))
+  );
+}
+
+/**
  * Pure function to calculate room pricing based on Every Inn's business rules v2.0.
  */
 export function calculatePrice(input: PricingCalculationInput): PricingBreakdown {
   const {
     bookingType,
     roomClass,
+    roomId,
     checkinAt,
     checkoutAt,
     earlyCheckinHours = 0,
@@ -177,9 +197,7 @@ export function calculatePrice(input: PricingCalculationInput): PricingBreakdown
     };
   }
 
-  const rule = pricingRules.find(
-    (r) => r.room_class === roomClass && matchesBookingType(r.booking_type, bookingType)
-  );
+  const rule = findPricingRule(pricingRules, roomClass, bookingType, roomId);
 
   if (!rule) {
     throw new Error(`Không tìm thấy quy tắc giá cho hạng phòng ${roomClass} - ${bookingType}`);
@@ -213,12 +231,8 @@ export function calculatePrice(input: PricingCalculationInput): PricingBreakdown
     const subtotalBeforeDiscount = rule.base_price + holidaySurcharge + totalExtraFee + extraGuestFee;
 
     // Soft Capping Advisory against Overnight / Dayuse base price
-    const overnightRule = pricingRules.find(
-      (r) => r.room_class === roomClass && matchesBookingType(r.booking_type, "overnight")
-    );
-    const dayuseRule = pricingRules.find(
-      (r) => r.room_class === roomClass && matchesBookingType(r.booking_type, "dayuse")
-    );
+    const overnightRule = findPricingRule(pricingRules, roomClass, "overnight", roomId);
+    const dayuseRule = findPricingRule(pricingRules, roomClass, "dayuse", roomId);
     const hourlyTotal = rule.base_price + totalExtraFee;
     let cappingWarning: CappingWarning | null = null;
 

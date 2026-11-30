@@ -5,6 +5,8 @@ export type BlockType = "stop_sell" | "maintenance" | "owner_stay" | "deep_clean
 export interface CalendarRate {
   price: number | null;
   listPrice: number | null;
+  /** RP-3: whose list price this is — the room's own (room pricing on) or its class's. Absent on an older Core. */
+  listSource?: "room" | "class";
   override: { id: string; scope: "room" | "class"; note: string | null } | null;
 }
 
@@ -25,8 +27,15 @@ export interface CalendarRoom {
   roomNumber: string;
   propertyId?: string;
   roomClass: "haven" | "signature" | "premier";
+  /** RP-3: list price shown for this room (its own price while room pricing is on) */
+  listRates?: RoomListRates;
+  /** RP-3: the class list price, for comparison */
+  classRates?: RoomListRates;
   days: CalendarDay[];
 }
+
+/** RP-3: Booking Core RoomListRates — integers VND, null = no price for that plan. */
+export type RoomListRates = Partial<Record<CalendarPlan, number | null>>;
 
 export interface CalendarMatrix {
   from: string;
@@ -35,6 +44,8 @@ export interface CalendarMatrix {
   bookingWindow: { maxAdvanceDays: number; maxDate: string };
   ratePlans: CalendarPlan[];
   blockTypes: { code: BlockType; label: string }[];
+  /** RP-3: Booking Core booking_configs.room_pricing (false/absent = class prices) */
+  roomPricing?: { enabled: boolean };
   rooms: CalendarRoom[];
 }
 
