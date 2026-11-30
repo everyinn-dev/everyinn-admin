@@ -16,7 +16,7 @@ export async function PUT(req: NextRequest) {
     const price = Math.round(Number(body.customBasePrice));
     if (!Number.isFinite(price) || price < 0) return NextResponse.json({ error: "Nhập giá hợp lệ." }, { status: 400 });
     const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 300) : undefined;
-    const res = await bookingCore.put("/internal/v1/rate-overrides", { staff, body: { ...overrideScope(body), customBasePrice: price, ...(note ? { note } : {}) } });
+    const res = await bookingCore.put("/internal/v1/rate-overrides", { staff, body: { ...overrideScope(body), customBasePrice: price, ...(note ? { note } : {}) }, maxAttempts: 2 }); // upsert of an absolute price: safe to retry
     return NextResponse.json(res.data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return coreErrorResponse(error);
