@@ -1,0 +1,90 @@
+/**
+ * PC-1 (owner 2026-12-01): promotion form fixes, campaigns, exclusions, stacking, sandbox.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { promotionStatus, todayVn } from "../src/lib/promotionStatus.ts";
+import { cellsOf, dateRange, exclusionSummary, groupRuns, rulesOf } from "../src/lib/promotionExclusions.ts";
+import { promotionExtrasFromBody, toLegacyPromotion } from "../src/lib/coreMappers.ts";
+
+const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("#1 new promotion: no silent 100.000đ cap; #4 Premier preselected; #5 holiday stacking off", () => {
+  const modal = src("src/components/promotions/PromotionModal.tsx");
+  assert.doesNotMatch(modal, /setMaxDiscountAmount\(100000\)/);
+  assert.match(modal, /setMaxDiscountAmount\(""\)/);
+  assert.match(modal, /const ALL_CLASSES: RoomClass\[\] = \["haven", "signature", "premier"\]/);
+  assert.match(modal, /useState<RoomClass\[\]>\(ALL_CLASSES\)/);
+  assert.match(modal, /useState\(false\);\n  \/\/ PC-1/); // isStackableWithHoliday default
+  assert.match(modal, /setIsStackableWithHoliday\(false\); \/\/ policy/);
+});
+
+test("#7 dates always visible, seasonal needs an end date; #9 real room sizes", () => {
+  const modal = src("src/components/promotions/PromotionModal.tsx");
+  assert.doesNotMatch(modal, /hasDateLimit/);
+  assert.match(modal, /categoryId === SEASONAL_CATEGORY && !endDate && !campaignOf\?\.endDate/);
+  assert.match(modal, /Haven \(16m²\)/);
+  assert.match(modal, /Signature \(24m²\)/);
+  assert.doesNotMatch(modal, /22m²|28m²/);
+});
+
+test("#8 status counts a promotion as running only when on, campaign on and today inside its dates (VN)", () => {
+  const today = "2026-12-01";
+  const p = { is_active: 1, start_date: null, end_date: null, campaign_active: true };
+  assert.equal(promotionStatus(p, today), "live");
+  assert.equal(promotionStatus({ ...p, end_date: "2026-11-30" }, today), "expired");
+  assert.equal(promotionStatus({ ...p, start_date: "2026-12-02" }, today), "upcoming");
+  assert.equal(promotionStatus({ ...p, is_active: 0 }, today), "paused");
+  assert.equal(promotionStatus({ ...p, campaign_active: false }, today), "campaign_paused");
+  assert.equal(promotionStatus(p, today, { startDate: null, endDate: "2026-11-30" }), "expired"); // campaign narrows
+  assert.equal(todayVn(Date.parse("2026-11-30T17:30:00Z")), "2026-12-01"); // 00:30 VN
+  const page = src("src/app/promotions/page.tsx");
+  assert.match(page, /isPromotionLive\(p, today,/);
+});
+
+test("exclusions: calendar ranges and the weekday × booking-type matrix", () => {
+  assert.deepEqual(dateRange("2026-12-30", "2027-01-02"), ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+  assert.deepEqual(dateRange("2026-12-24", ""), ["2026-12-24"]);
+  assert.deepEqual(groupRuns(["2026-12-26", "2026-12-24", "2026-12-25", "2027-01-01"]), [
+    { from: "2026-12-24", to: "2026-12-26" },
+    { from: "2027-01-01", to: "2027-01-01" },
+  ]);
+  const rules = rulesOf(new Set(["0:hourly", "5:dayuse"]));
+  assert.deepEqual(rules, [{ days: [5], bookingTypes: ["dayuse"] }, { days: [0], bookingTypes: ["hourly"] }]);
+  assert.deepEqual([...cellsOf(rules)].sort(), ["0:hourly", "5:dayuse"]);
+  assert.equal(exclusionSummary(rules), "T6: Theo ngày · CN: Combo giờ");
+  assert.doesNotMatch(src("src/components/promotions/PromotionModal.tsx"), /Blackout YYYY-MM-DD/);
+});
+
+test("campaign / stacking / exclusions go to Core and come back", () => {
+  assert.deepEqual(promotionExtrasFromBody({ campaign_id: "CAMP-1", is_stackable: 1, stack_priority: "20", exclusion_rules: [{ days: [0], bookingTypes: ["hourly"] }, { days: [] }] }), {
+    campaignId: "CAMP-1",
+    isStackable: true,
+    stackPriority: 20,
+    exclusionRules: [{ days: [0], bookingTypes: ["hourly"] }],
+  });
+  assert.deepEqual(promotionExtrasFromBody({ campaign_id: "" }), { campaignId: null });
+  assert.deepEqual(promotionExtrasFromBody({ name: "x" }), {});
+  const legacy = toLegacyPromotion({
+    id: "P", categoryId: "cat_seasonal", categoryName: null, categoryCode: null, categoryIcon: null, categoryColor: null, name: "P", code: null, description: null,
+    discountType: "percentage", discountValue: 15, maxDiscountAmount: null, minOrderAmount: 0, applicableRoomClasses: ["haven"], applicableBookingTypes: ["hourly"],
+    startDate: null, endDate: null, usageLimit: null, usedCount: 0, isActive: true, version: 1, createdAt: "", updatedAt: "",
+    campaignId: "CAMP-1", campaignName: "Cuối năm", campaignActive: false, isStackable: true, stackPriority: 20, exclusionRules: [{ days: [0], bookingTypes: ["hourly"] }],
+  });
+  assert.equal(legacy.campaign_id, "CAMP-1");
+  assert.equal(legacy.campaign_active, false);
+  assert.equal(legacy.is_stackable, 1);
+  assert.equal(legacy.stack_priority, 20);
+  assert.deepEqual(legacy.exclusion_rules, [{ days: [0], bookingTypes: ["hourly"] }]);
+  for (const route of ["src/app/api/promotions/route.ts", "src/app/api/promotions/[id]/route.ts"]) assert.match(src(route), /Object\.assign\(coreBody, promotionExtrasFromBody\(body\)\)/);
+});
+
+test("list page: sandbox, stack order and campaign grouping are wired to Core routes", () => {
+  const page = src("src/app/promotions/page.tsx");
+  for (const c of ["<PromoSandbox />", "<StackOrderPanel", "<CampaignModal", 'fetch("/api/promotions/campaigns")']) assert.ok(page.includes(c), c);
+  assert.match(src("src/app/api/promotions/preview/route.ts"), /"\/internal\/v1\/promotions\/preview"/);
+  assert.match(src("src/app/api/promotions/stack-order/route.ts"), /bookingCore\.put/);
+  assert.match(src("src/app/api/promotions/campaigns/route.ts"), /"\/internal\/v1\/promotion-campaigns"/);
+  assert.match(src("src/components/promotions/PromotionsList.tsx"), /Ưu đãi không thuộc chiến dịch/);
+});
