@@ -133,7 +133,12 @@ export function evaluatePromotion(
 
   // 7. Check date range (start_date .. end_date) using logical stay date
   const checkinDateStr = getLogicalStayDate(ctx.checkinAt, ctx.bookingType);
-  if (promo.start_date && checkinDateStr < promo.start_date) {
+  // RP-6: a multi-night day stay is judged night by night (Core 'promo_nightly'): one covered night is enough, and the
+  // discount covers only those nights. Date range / blackout / weekday / holiday checks then apply per night.
+  const stayNights = nightsOfStay(checkinDateStr, ctx);
+  const coveredNights = stayNights.length > 1 ? stayNights.filter((d) => nightCovered(promo, d)) : [];
+  const covered = coveredNights.length > 0;
+  if (!covered && promo.start_date && checkinDateStr < promo.start_date) {
     return {
       eligible: false,
       reason: `Áp dụng từ ngày ${promo.start_date}.`,
@@ -141,7 +146,7 @@ export function evaluatePromotion(
       finalPrice: basePrice,
     };
   }
-  if (promo.end_date && checkinDateStr > promo.end_date) {
+  if (!covered && promo.end_date && checkinDateStr > promo.end_date) {
     return {
       eligible: false,
       reason: `Đã hết hạn từ ngày ${promo.end_date}.`,
@@ -186,7 +191,7 @@ export function evaluatePromotion(
   }
 
   // 7d. Check blackout dates
-  if (promo.blackout_dates && promo.blackout_dates.includes(checkinDateStr)) {
+  if (!covered && promo.blackout_dates && promo.blackout_dates.includes(checkinDateStr)) {
     return {
       eligible: false,
       reason: `Không áp dụng vào ngày lễ/cao điểm (${checkinDateStr}).`,
@@ -196,7 +201,7 @@ export function evaluatePromotion(
   }
 
   // 7e. Check holiday stackability
-  if (promo.is_stackable_with_holiday === 0 && ctx.hasHolidaySurcharge) {
+  if (!covered && promo.is_stackable_with_holiday === 0 && ctx.hasHolidaySurcharge) {
     return {
       eligible: false,
       reason: "Không áp dụng đồng thời với phụ thu Lễ/Tết.",
@@ -209,6 +214,7 @@ export function evaluatePromotion(
   const dayOfWeek = new Date(`${checkinDateStr}T00:00:00`).getDay();
   const applicableDays = promo.applicable_days_of_week || [];
   if (
+    !covered &&
     applicableDays.length > 0 &&
     !applicableDays.includes(dayOfWeek)
   ) {
@@ -230,10 +236,12 @@ export function evaluatePromotion(
     };
   }
 
-  // 9. Calculate discount amount strictly on basePrice
+  // 9. Calculate discount amount strictly on basePrice (RP-6: only the covered nights' share of it)
+  const partial = covered && coveredNights.length < stayNights.length;
+  const discountBase = partial ? Math.round((basePrice * coveredNights.length) / stayNights.length) : basePrice;
   let discountAmount = 0;
   if (promo.discount_type === "percentage") {
-    discountAmount = Math.round((basePrice * promo.discount_value) / 100);
+    discountAmount = Math.round((discountBase * promo.discount_value) / 100);
     if (promo.max_discount_amount && promo.max_discount_amount > 0) {
       discountAmount = Math.min(discountAmount, promo.max_discount_amount);
     }
@@ -241,11 +249,29 @@ export function evaluatePromotion(
     discountAmount = Math.round(promo.discount_value);
   }
 
-  discountAmount = Math.min(discountAmount, basePrice);
+  discountAmount = Math.min(discountAmount, discountBase);
 
   return {
     eligible: true,
     discountAmount,
     finalPrice: Math.max(0, basePrice - discountAmount),
+    ...(partial ? { coveredNights: coveredNights.length, totalNights: stayNights.length } : {}),
   };
+}
+
+/** RP-6: the business dates of a day stay's nights (other stays: one date). */
+function nightsOfStay(first: string, ctx: PromotionEvaluationContext): string[] {
+  if (ctx.bookingType !== "dayuse" || !ctx.checkoutAt) return [first];
+  const n = Math.max(1, Math.round((ctx.checkoutAt.getTime() - ctx.checkinAt.getTime()) / (21 * 3600_000)));
+  const start = Date.parse(`${first}T00:00:00Z`);
+  return Array.from({ length: n }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
+}
+
+/** RP-6: one night inside the dates, on an allowed weekday and not a blackout date. */
+function nightCovered(promo: Promotion, date: string): boolean {
+  if (promo.start_date && date < promo.start_date) return false;
+  if (promo.end_date && date > promo.end_date) return false;
+  if (promo.blackout_dates?.includes(date)) return false;
+  const days = promo.applicable_days_of_week || [];
+  return days.length === 0 || days.includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 }

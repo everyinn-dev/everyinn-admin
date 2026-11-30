@@ -86,6 +86,9 @@ export interface PromotionEvaluationResult {
   discountAmount: number;
   finalPrice: number;
   promotion?: Promotion;
+  /** RP-6: multi-night day stay only partly covered (Core discounts only those nights; this is an estimate) */
+  coveredNights?: number;
+  totalNights?: number;
 }
 
 export type PromotionValidationResult = PromotionEvaluationResult;

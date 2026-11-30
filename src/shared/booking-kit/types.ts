@@ -34,6 +34,8 @@ export interface Storefront {
   roomRates?: Record<string, ClassRates>;
   /** RP-2: true = Core prices every room by its own list price */
   roomPricing?: { enabled: boolean };
+  /** RP-6: true = Core discounts only the nights a promotion covers (multi-night day stays); absent = first night decides */
+  promoNightly?: { enabled: boolean };
   publicPromotions: PublicPromotion[];
 }
 
@@ -51,7 +53,15 @@ export interface PublicPromotion {
   /** RP-2: only these rooms; empty / absent = every room of applicableRoomClasses */
   applicableRoomIds?: string[];
   applicableBookingTypes?: string[];
+  /** 0 = Sunday … 6 = Saturday (VN business day) */
   applicableDaysOfWeek?: number[];
+  /** RP-6 (terms shown to guests; absent on an older Core) */
+  minNights?: number;
+  blackoutDates?: string[];
+  minOrderAmount?: number;
+  isStackableWithHoliday?: boolean;
+  bookingWindowStart?: string | null;
+  bookingWindowEnd?: string | null;
 }
 
 export interface AddonOption {
@@ -69,7 +79,7 @@ export interface SearchRoom {
   room: { id: string; propertyId?: string; roomNumber: string; name: string; roomClass: RoomClass; maxGuests: number; areaSqm: number | null; floor: number };
   available: boolean;
   reasons: { code: string; message: string }[];
-  price: { basePrice: number; subtotal: number; extraGuestFee: number; extraFee: number; holidaySurcharge: number; total?: number; promotion?: { name: string; discount: number } | null; lines: { code: string; label: string; amount: number }[] } | null;
+  price: { basePrice: number; subtotal: number; extraGuestFee: number; extraFee: number; holidaySurcharge: number; total?: number; promotion?: { name: string; discount: number; appliedNights?: number | null; totalNights?: number | null } | null; lines: { code: string; label: string; amount: number }[] } | null;
   overnightAddons?: { shift: string; maxEarlyAllowedByRule: number; maxLateAllowedByRule: number; surchargePerHour: number; earlyCheckinOptions: AddonOption[]; lateCheckoutOptions: AddonOption[] } | null;
 }
 

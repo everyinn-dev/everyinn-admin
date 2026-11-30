@@ -238,3 +238,27 @@ test("RP-3: /api/pricing-rules room rules — class rule cloned per room rate, o
   );
   assert.ok(roomRules.every((r) => r.id > 100000));
 });
+
+test("RP-6: a 3-night day stay only partly covered is still eligible, discounted on the covered nights", () => {
+  const promo = {
+    id: "PROMO-END", name: "Hết hạn giữa kỳ", code: null, discount_type: "percentage", discount_value: 10, min_order_amount: 0,
+    applicable_room_classes: [], applicable_booking_types: [], applicable_loyalty_tiers: [], applicable_days_of_week: [],
+    end_date: "2026-10-13", is_active: 1, used_count: 0,
+  };
+  const ctx = (from, to) => ({
+    roomClass: "signature", bookingType: "dayuse", checkinAt: new Date(`${from}T15:00:00`), checkoutAt: new Date(`${to}T12:00:00`),
+    basePrice: 3 * 799000, memberTier: "new",
+  });
+  const partial = evaluatePromotion(promo, ctx("2026-10-12", "2026-10-15"));
+  assert.equal(partial.eligible, true);
+  assert.equal(partial.discountAmount, 159800);
+  assert.deepEqual([partial.coveredNights, partial.totalNights], [2, 3]);
+  const none = evaluatePromotion(promo, ctx("2026-10-14", "2026-10-17"));
+  assert.equal(none.eligible, false);
+  const weekdays = evaluatePromotion({ ...promo, end_date: null, applicable_days_of_week: [1, 2, 3, 4] }, ctx("2026-10-15", "2026-10-18"));
+  assert.equal(weekdays.eligible, true); // Thursday night only
+  assert.equal(weekdays.coveredNights, 1);
+  const whole = evaluatePromotion({ ...promo, end_date: null }, ctx("2026-10-12", "2026-10-15"));
+  assert.equal(whole.discountAmount, 239700);
+  assert.equal(whole.coveredNights, undefined);
+});
