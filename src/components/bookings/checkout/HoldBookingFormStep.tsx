@@ -157,7 +157,13 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
     discountAmount,
   ]);
 
-  const effectiveTotalPrice = finalPricing?.totalPrice ?? hold.quotedTotalPrice;
+  // Freshness audit: anchor the total on Core's own hold price (room list / calendar price), not on rules cached in
+  // this browser. An 'active' hold's quotedTotalPrice is Core's subtotal before promotions; once the draft was saved
+  // ('awaiting_payment') it already has a promotion inside, so rebuild from quotedBasePrice (Core, pre-promotion) +
+  // the estimated surcharges. Only the promotion chosen here is subtracted; Core prices it again at confirm.
+  const estimatedExtras = finalPricing ? Math.max(0, finalPricing.totalPrice + finalPricing.discountAmount - finalPricing.basePrice) : 0;
+  const coreSubtotal = hold.status === "active" ? hold.quotedTotalPrice : hold.quotedBasePrice + estimatedExtras;
+  const effectiveTotalPrice = Math.max(0, coreSubtotal - Math.min(discountAmount, hold.quotedBasePrice));
   const remainingAmount = isDeposit
     ? Math.max(0, effectiveTotalPrice - depositAmount)
     : 0;
@@ -426,7 +432,7 @@ export const HoldBookingFormStep: React.FC<HoldBookingFormStepProps> = ({
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-24">
           {finalPricing && (
             <PriceSummaryCard
-              pricing={finalPricing}
+              pricing={{ ...finalPricing, basePrice: hold.quotedBasePrice, totalPrice: effectiveTotalPrice }}
               selectedRoom={room}
               numGuests={hold.numGuests}
               promotionName={selectedPromotion?.name}

@@ -22,7 +22,7 @@ export async function GET() {
       // RP-3: + one rule per room with its own list price, only while Core prices by room
       .concat(toLegacyRoomPricingRules(catalog, propertyId));
 
-    return NextResponse.json({ pricingRules }, { headers: { "Cache-Control": "private, max-age=60" } });
+    return NextResponse.json({ pricingRules }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Get pricing rules error:", error);
     return coreErrorResponse(error);

@@ -31,7 +31,7 @@ export async function GET() {
         inventoryPolicy: c.inventoryPolicy,
         catalogVersion: c.catalogVersion,
       },
-      { headers: { "Cache-Control": "private, max-age=60" } }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (error) {
     console.error("Get configs error:", error);
