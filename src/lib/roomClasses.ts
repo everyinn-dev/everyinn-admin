@@ -25,7 +25,7 @@ export const ROOM_CLASS_META: Record<RoomClass, RoomClassMeta> = {
   premier: {
     label: "Premier",
     tag: "👑 PREMIER",
-    hint: "Có bếp, 38–45 m²",
+    hint: "Studio 35–40 m², có bếp",
     badge: "bg-rose-100 text-rose-900 border-rose-300",
     softBadge: "bg-rose-50 text-rose-800 border-rose-200",
     dot: "bg-rose-500",

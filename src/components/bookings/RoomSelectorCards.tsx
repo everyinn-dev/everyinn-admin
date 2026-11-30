@@ -158,7 +158,7 @@ export const RoomSelectorCards: React.FC<RoomSelectorCardsProps> = ({
               <span className={`w-2 h-2 rounded-full ${classMeta("premier").dot}`} />
               <span>Hạng Premier ({premierRooms.length} phòng) · {branchLabel("prop-02")}</span>
             </span>
-            <span className="text-[10.5px] text-slate-500">38–45m² · Bếp riêng · Tối đa 4 khách</span>
+            <span className="text-[10.5px] text-slate-500">Studio 35–40m² · Bếp riêng · Máy chiếu 100"</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {premierRooms.map((room, idx) => renderRoomCard(room, havenRooms.length + signatureRooms.length + idx))}
