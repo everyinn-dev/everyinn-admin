@@ -3,9 +3,12 @@
 import React, { useMemo, useState } from "react";
 import {
   Promotion,
+  PromotionCampaign,
   PromotionCategory,
+  PromotionExclusionRule,
   DiscountType,
 } from "@/types/promotions";
+import { BlackoutPicker, ExclusionMatrix } from "./PromotionExclusions";
 import { BookingType, LoyaltyTier, RoomClass } from "@/types";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
@@ -20,13 +23,26 @@ interface PromotionModalProps {
   onClose: () => void;
   promotion: Promotion | null;
   categories: PromotionCategory[];
+  /** PC-1: campaigns the promotion can belong to (not archived) */
+  campaigns?: PromotionCampaign[];
+  /** PC-1: preselect this campaign on a new promotion ("+ Ưu đãi" inside a campaign) */
+  defaultCampaignId?: string | null;
   onSaved: () => void;
 }
 
+const ALL_CLASSES: RoomClass[] = ["haven", "signature", "premier"];
+const SEASONAL_CATEGORY = "cat_seasonal";
+const todayVn = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const endOfMonth = (ymd: string) => {
+  const [y, m] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10);
+};
+
 const ROOM_CLASS_OPTIONS: { id: RoomClass; label: string }[] = [
-  { id: "haven", label: "Haven (22m²)" },
-  { id: "signature", label: "Signature (28m²)" },
-  { id: "premier", label: "Premier · Cầm Bá Thước" },
+  { id: "haven", label: "Haven (16m²)" },
+  { id: "signature", label: "Signature (24m²)" },
+  { id: "premier", label: "Premier (35–40m²)" },
 ];
 
 const BOOKING_TYPE_OPTIONS: { id: BookingType; label: string }[] = [
@@ -58,6 +74,8 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   onClose,
   promotion,
   categories,
+  campaigns = [],
+  defaultCampaignId = null,
   onSaved,
 }) => {
   const toast = useToast();
@@ -76,7 +94,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   const [minOrderAmount, setMinOrderAmount] = useState<number | string>(0);
 
   // Conditions
-  const [roomClasses, setRoomClasses] = useState<RoomClass[]>(["haven", "signature"]);
+  const [roomClasses, setRoomClasses] = useState<RoomClass[]>(ALL_CLASSES);
   const [bookingTypes, setBookingTypes] = useState<BookingType[]>([
     "hourly",
     "overnight",
@@ -91,8 +109,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   ]);
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
 
-  // Seasonal / Date Validity
-  const [hasDateLimit, setHasDateLimit] = useState(false);
+  // Date validity (always visible; seasonal promotions need an end date)
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
@@ -103,8 +120,12 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   const [minNights, setMinNights] = useState<number | string>(1);
   const [bookingWindowStart, setBookingWindowStart] = useState("");
   const [bookingWindowEnd, setBookingWindowEnd] = useState("");
-  const [blackoutDatesInput, setBlackoutDatesInput] = useState("");
-  const [isStackableWithHoliday, setIsStackableWithHoliday] = useState(true);
+  const [blackoutDates, setBlackoutDates] = useState<string[]>([]);
+  const [isStackableWithHoliday, setIsStackableWithHoliday] = useState(false);
+  // PC-1
+  const [campaignId, setCampaignId] = useState<string>("");
+  const [isStackable, setIsStackable] = useState(false);
+  const [exclusionRules, setExclusionRules] = useState<PromotionExclusionRule[]>([]);
   const [isPublic, setIsPublic] = useState(false);
 
   const [isActive, setIsActive] = useState(true);
@@ -124,12 +145,11 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setDiscountValue(promotion.discount_value || 0);
       setMaxDiscountAmount(promotion.max_discount_amount ?? "");
       setMinOrderAmount(promotion.min_order_amount ?? 0);
-      setRoomClasses(promotion.applicable_room_classes || ["haven", "signature"]);
+      setRoomClasses(promotion.applicable_room_classes?.length ? promotion.applicable_room_classes : ALL_CLASSES);
       setRoomIds(promotion.applicable_room_ids || []);
       setBookingTypes(promotion.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
       setLoyaltyTiers(promotion.applicable_loyalty_tiers || ["new", "bronze", "silver", "gold"]);
       setDaysOfWeek(promotion.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
-      setHasDateLimit(!!(promotion.start_date || promotion.end_date));
       setStartDate(promotion.start_date || "");
       setEndDate(promotion.end_date || "");
       setHasUsageLimit(promotion.usage_limit !== null && promotion.usage_limit !== undefined);
@@ -138,8 +158,11 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setMinNights(promotion.min_nights ?? 1);
       setBookingWindowStart(promotion.booking_window_start || "");
       setBookingWindowEnd(promotion.booking_window_end || "");
-      setBlackoutDatesInput((promotion.blackout_dates || []).join(", "));
+      setBlackoutDates(promotion.blackout_dates || []);
       setIsStackableWithHoliday(promotion.is_stackable_with_holiday !== 0);
+      setCampaignId(promotion.campaign_id || "");
+      setIsStackable(promotion.is_stackable === 1);
+      setExclusionRules(promotion.exclusion_rules || []);
       setIsPublic(promotion.is_public === 1);
       setIsActive(promotion.is_active === 1);
     } else {
@@ -149,14 +172,13 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setDescription("");
       setDiscountType("percentage");
       setDiscountValue(10);
-      setMaxDiscountAmount(100000);
+      setMaxDiscountAmount(""); // no cap unless the manager sets one (was a silent 100.000đ)
       setMinOrderAmount(0);
-      setRoomClasses(["haven", "signature"]);
+      setRoomClasses(ALL_CLASSES);
       setRoomIds([]);
       setBookingTypes(["hourly", "overnight", "dayuse", "custom"]);
       setLoyaltyTiers(["new", "bronze", "silver", "gold"]);
       setDaysOfWeek([0, 1, 2, 3, 4, 5, 6]);
-      setHasDateLimit(false);
       setStartDate("");
       setEndDate("");
       setHasUsageLimit(false);
@@ -165,8 +187,11 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setMinNights(1);
       setBookingWindowStart("");
       setBookingWindowEnd("");
-      setBlackoutDatesInput("");
-      setIsStackableWithHoliday(true);
+      setBlackoutDates([]);
+      setIsStackableWithHoliday(false); // policy: holidays are list price
+      setCampaignId(defaultCampaignId || "");
+      setIsStackable(false);
+      setExclusionRules([]);
       setIsPublic(false);
       setIsActive(true);
     }
@@ -215,6 +240,14 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
     );
   };
 
+  const campaignOf = campaigns.find((c) => c.id === campaignId) ?? null;
+  const today = todayVn();
+  const datePresets: { label: string; from: string; to: string }[] = [
+    { label: "7 ngày", from: today, to: plusDays(today, 6) },
+    { label: "Hết tháng", from: today, to: endOfMonth(today) },
+    { label: "Hết năm", from: today, to: `${today.slice(0, 4)}-12-31` },
+  ];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -232,6 +265,15 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
     }
     if (discountType === "percentage" && val > 100) {
       toast.warning("Tỷ lệ giảm theo % không được vượt quá 100%.", "Lỗi phần trăm");
+      return;
+    }
+    // seasonal promotions must end (an open-ended "seasonal" offer was easy to forget)
+    if (categoryId === SEASONAL_CATEGORY && !endDate && !campaignOf?.endDate) {
+      toast.warning("Ưu đãi theo mùa cần có ngày kết thúc (hoặc thuộc chiến dịch có ngày kết thúc).", "Thiếu ngày kết thúc");
+      return;
+    }
+    if (startDate && endDate && startDate > endDate) {
+      toast.warning("Ngày bắt đầu phải trước ngày kết thúc.", "Ngày không hợp lệ");
       return;
     }
 
@@ -262,15 +304,16 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
         applicable_booking_types: bookingTypes,
         applicable_loyalty_tiers: loyaltyTiers,
         applicable_days_of_week: daysOfWeek,
-        start_date: hasDateLimit && startDate ? startDate : null,
-        end_date: hasDateLimit && endDate ? endDate : null,
+        start_date: startDate || null,
+        end_date: endDate || null,
         booking_window_start: bookingWindowStart || null,
         booking_window_end: bookingWindowEnd || null,
         min_nights: Math.max(1, Number(minNights) || 1),
-        blackout_dates: blackoutDatesInput
-          .split(",")
-          .map((s) => s.trim())
-          .filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)),
+        blackout_dates: blackoutDates,
+        // PC-1
+        campaign_id: campaignId || null,
+        is_stackable: isStackable ? 1 : 0,
+        exclusion_rules: exclusionRules.filter((r) => r.bookingTypes.some((t) => bookingTypes.includes(t))),
         is_stackable_with_holiday: isStackableWithHoliday ? 1 : 0,
         is_public: isPublic ? 1 : 0,
         usage_limit: hasUsageLimit && usageLimit !== "" ? Number(usageLimit) : null,
@@ -377,6 +420,29 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           </div>
         </div>
 
+        {/* PC-1: campaign (Admin grouping; never shown to guests) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Thuộc chiến dịch</label>
+            <select
+              value={campaignId}
+              onChange={(e) => setCampaignId(e.target.value)}
+              className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-900 shadow-xs focus:outline-none focus:border-emerald-600"
+            >
+              <option value="">— Không thuộc chiến dịch —</option>
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.isActive ? "🟢" : "⏸️"} {c.name}
+                  {c.startDate || c.endDate ? ` (${c.startDate ? c.startDate.split("-").reverse().join("/") : "…"} → ${c.endDate ? c.endDate.split("-").reverse().join("/") : "…"})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="text-[11px] text-slate-500 sm:pt-6">
+            Chiến dịch chỉ dùng nội bộ: tắt chiến dịch là tắt mọi ưu đãi bên trong; ngày của chiến dịch giới hạn thêm ngày của ưu đãi.
+          </p>
+        </div>
+
         {/* Section 2: Discount Mechanism */}
         <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/90 space-y-3">
           <div className="flex items-center justify-between">
@@ -464,50 +530,65 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
 
         {/* Section 3: Seasonal & Time Validity */}
         <div className="p-3.5 rounded-xl bg-amber-50/60 border border-amber-200/90 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs font-bold text-amber-900 uppercase tracking-wide flex items-center gap-1.5">
               <span>🍂</span>
-              <span>Thời Hạn Hiệu Lực (Ưu Đãi Theo Mùa / Thời Gian)</span>
+              <span>Thời gian áp dụng (theo ngày nhận phòng / từng đêm)</span>
             </span>
-
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
-              <input
-                type="checkbox"
-                checked={hasDateLimit}
-                onChange={(e) => setHasDateLimit(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-600 focus:ring-amber-500"
-              />
-              <span>Giới hạn thời gian (Seasonal)</span>
-            </label>
+            <div className="flex items-center gap-1.5 text-[11px]">
+              {datePresets.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    setStartDate(p.from);
+                    setEndDate(p.to);
+                  }}
+                  className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50"
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="px-2 py-0.5 rounded bg-white border border-slate-300 text-slate-500 font-semibold hover:bg-slate-50"
+              >
+                Không giới hạn
+              </button>
+            </div>
           </div>
 
-          {hasDateLimit ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Từ ngày (Bắt đầu)</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 shadow-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Đến ngày (Kết thúc)</label>
-                <input
-                  type="date"
-                  min={startDate}
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 shadow-xs"
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Từ ngày</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 shadow-xs"
+              />
             </div>
-          ) : (
-            <p className="text-[11px] text-amber-800 font-medium">
-              ✨ Ưu đãi này đang áp dụng quanh năm / vô thời hạn. (Bật checkbox bên trên nếu đây là chiến dịch seasonal theo ngày).
-            </p>
-          )}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Đến ngày {categoryId === SEASONAL_CATEGORY && !campaignOf?.endDate ? <span className="text-rose-600">*</span> : null}
+              </label>
+              <input
+                type="date"
+                min={startDate || undefined}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 shadow-xs"
+              />
+            </div>
+          </div>
+          <p className="text-[11px] text-amber-800 font-medium">
+            {!startDate && !endDate ? "✨ Áp dụng không giới hạn ngày." : `Áp dụng ${startDate ? `từ ${startDate.split("-").reverse().join("/")}` : ""} ${endDate ? `đến hết ${endDate.split("-").reverse().join("/")}` : "không có ngày kết thúc"}.`}
+            {campaignOf && (campaignOf.startDate || campaignOf.endDate) ? ` Chiến dịch "${campaignOf.name}" giới hạn thêm: ${campaignOf.startDate?.split("-").reverse().join("/") ?? "…"} → ${campaignOf.endDate?.split("-").reverse().join("/") ?? "…"}.` : ""}
+          </p>
 
           {/* Days of week */}
           <div className="pt-2 border-t border-amber-200/60 space-y-1.5">
@@ -705,7 +786,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           <span className="text-xs font-bold text-slate-800 uppercase tracking-wide block">
             ⚙️ Điều Kiện Nâng Cao (OTA Rules v2.0)
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Số đêm tối thiểu (Min Nights)
@@ -731,18 +812,16 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
                 className="w-full rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs font-mono font-bold"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Ngày loại trừ (Blackout YYYY-MM-DD)
-              </label>
-              <input
-                type="text"
-                value={blackoutDatesInput}
-                onChange={(e) => setBlackoutDatesInput(e.target.value)}
-                placeholder="VD: 2026-09-01, 2026-09-02"
-                className="w-full rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs font-mono"
-              />
-            </div>
+          </div>
+
+          <div className="pt-2 border-t border-slate-200 space-y-2">
+            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide block">🚫 Ngày không áp dụng (cao điểm, lễ…)</span>
+            <BlackoutPicker value={blackoutDates} onChange={setBlackoutDates} />
+          </div>
+
+          <div className="pt-2 border-t border-slate-200 space-y-2">
+            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide block">🗓️ Loại trừ theo thứ × hình thức thuê</span>
+            <ExclusionMatrix value={exclusionRules} onChange={setExclusionRules} activeDays={daysOfWeek} activeTypes={bookingTypes} />
           </div>
 
           <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 pt-1">
@@ -753,6 +832,16 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
               className="w-4 h-4 rounded text-emerald-600"
             />
             <span>Cho phép áp dụng đồng thời trong ngày có Phụ thu Lễ/Tết (chỉ giảm trên giá cơ bản)</span>
+          </label>
+
+          <label className="flex items-start gap-2 cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-xs text-slate-700">
+            <input type="checkbox" checked={isStackable} onChange={(e) => setIsStackable(e.target.checked)} className="mt-0.5 w-4 h-4 rounded text-indigo-600" />
+            <span>
+              <span className="font-bold text-indigo-900">➕ Cho phép cộng dồn</span>
+              <span className="block text-slate-600">
+                Cộng với các ưu đãi cộng dồn khác cùng áp được cho kỳ ở (VD: −15% + giảm thêm 100.000đ). Hệ thống chọn mức lợi hơn cho khách giữa &quot;1 ưu đãi tốt nhất&quot; và &quot;tất cả ưu đãi cộng dồn&quot;; tổng giảm không vượt giá phòng. Thứ tự cộng dồn chỉnh ở danh sách ưu đãi.
+              </span>
+            </span>
           </label>
 
           <label className="flex items-start gap-2 cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-slate-700">

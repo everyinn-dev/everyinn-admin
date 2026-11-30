@@ -23,6 +23,7 @@
       "BlockId": { "name": "blockId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "EntryId": { "name": "entryId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "PromotionId": { "name": "promotionId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
+      "CampaignId": {"name": "campaignId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{3,64}$"}},
       "CategoryId": { "name": "categoryId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "RateRuleId": { "name": "rateRuleId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "SurchargeRuleId": { "name": "surchargeRuleId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
@@ -38,6 +39,7 @@
       "Entry": { "description": "Financial entry + booking projection", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EntryEnvelope" } } } },
       "Transfer": { "description": "Both legs of a transfer between bookings + both bookings", "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["transferId", "entries", "booking", "targetBooking", "replayed"], "properties": { "transferId": { "type": "string" }, "entries": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/components/schemas/FinancialEntry" } }, "booking": { "$ref": "#/components/schemas/Booking" }, "targetBooking": { "$ref": "#/components/schemas/Booking" }, "replayed": { "type": "boolean" } } } } } },
       "Promotion": { "description": "Promotion", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PromotionEnvelope" } } } },
+      "Campaign": {"description": "Campaign", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["campaign"], "properties": {"campaign": {"$ref": "#/components/schemas/Campaign"}}}}}},
       "Category": { "description": "Promotion category", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CategoryEnvelope" } } } },
       "SurchargeRule": { "description": "Surcharge rule", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SurchargeRuleEnvelope" } } } }
     },
@@ -686,7 +688,7 @@
       "Promotion": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "categoryId", "categoryName", "categoryCode", "categoryIcon", "categoryColor", "name", "code", "description", "discountType", "discountValue", "maxDiscountAmount", "minOrderAmount", "applicableRoomClasses", "applicableBookingTypes", "applicableRatePlanCodes", "applicableLoyaltyTiers", "applicableDaysOfWeek", "startDate", "endDate", "bookingWindowStart", "bookingWindowEnd", "minNights", "blackoutDates", "isStackableWithHoliday", "isPublic", "usageLimit", "maxUsesPerGuest", "usedCount", "isActive", "archivedAt", "version", "createdAt", "updatedAt"],
+        "required": ["id", "categoryId", "categoryName", "categoryCode", "categoryIcon", "categoryColor", "name", "code", "description", "discountType", "discountValue", "maxDiscountAmount", "minOrderAmount", "applicableRoomClasses", "applicableBookingTypes", "applicableRatePlanCodes", "applicableLoyaltyTiers", "applicableDaysOfWeek", "startDate", "endDate", "bookingWindowStart", "bookingWindowEnd", "minNights", "blackoutDates", "isStackableWithHoliday", "isPublic", "campaignId", "campaignName", "campaignActive", "isStackable", "stackPriority", "exclusionRules", "usageLimit", "maxUsesPerGuest", "usedCount", "isActive", "archivedAt", "version", "createdAt", "updatedAt"],
         "properties": {
           "id": { "type": "string" },
           "categoryId": { "type": "string" },
@@ -715,6 +717,12 @@
           "blackoutDates": { "type": "array", "items": { "$ref": "#/components/schemas/BusinessDate" } },
           "isStackableWithHoliday": { "type": "boolean" },
           "isPublic": { "type": "boolean", "description": "AI-8: advertised by the AI receptionist and applied without a code (best eligible discount) when a search/quote asks for applyPublicPromotions." },
+          "campaignId": {"$ref": "#/components/schemas/NullableString", "description": "PC-1: Admin campaign (never shown to guests)"},
+          "campaignName": {"$ref": "#/components/schemas/NullableString"},
+          "campaignActive": {"type": "boolean", "description": "PC-1: false = the campaign is off / archived → the promotion does not apply"},
+          "isStackable": {"type": "boolean", "description": "PC-1: added to other eligible stackable promotions of the same stay"},
+          "stackPriority": {"type": "integer", "minimum": 0, "description": "PC-1: order inside a stack (lower first)"},
+          "exclusionRules": {"type": "array", "items": {"$ref": "#/components/schemas/ExclusionRule"}},
           "usageLimit": { "type": ["integer", "null"] },
           "maxUsesPerGuest": { "type": ["integer", "null"] },
           "usedCount": { "type": "integer", "minimum": 0 },
@@ -731,6 +739,8 @@
         "required": ["promotion"],
         "properties": { "promotion": { "$ref": "#/components/schemas/Promotion" } }
       },
+      "ExclusionRule": {"type": "object", "additionalProperties": false, "required": ["days", "bookingTypes"], "description": "PC-1: on these weekdays (0=CN…6=T7) the promotion does not apply to these booking types (empty = every type)", "properties": {"days": {"type": "array", "minItems": 1, "items": {"enum": [0, 1, 2, 3, 4, 5, 6]}}, "bookingTypes": {"type": "array", "items": {"$ref": "#/components/schemas/BookingType"}}}},
+      "Campaign": {"type": "object", "additionalProperties": false, "required": ["id", "name", "description", "startDate", "endDate", "isActive", "archivedAt", "version", "promoCount", "activePromoCount", "createdAt", "updatedAt"], "description": "PC-1: Admin-only grouping of promotions; its switch and dates bound every promotion in it.", "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "description": {"$ref": "#/components/schemas/NullableString"}, "startDate": {"$ref": "#/components/schemas/NullableBusinessDate"}, "endDate": {"$ref": "#/components/schemas/NullableBusinessDate"}, "isActive": {"type": "boolean"}, "archivedAt": {"$ref": "#/components/schemas/NullableString"}, "version": {"type": "integer"}, "promoCount": {"type": "integer"}, "activePromoCount": {"type": "integer"}, "createdAt": {"type": "string"}, "updatedAt": {"type": "string"}}},
       "Category": {
         "type": "object",
         "additionalProperties": false,
@@ -909,7 +919,8 @@
                   "reason": { "$ref": "#/components/schemas/NullableString" },
                   "discount": { "$ref": "#/components/schemas/Vnd" },
                   "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6 (promo_nightly): nights the discount covers; absent = the whole stay" },
-                  "totalNights": { "type": "integer", "minimum": 1 }
+                  "totalNights": { "type": "integer", "minimum": 1 },
+                  "stack": { "type": "array", "description": "PC-1: the promotions added together (2+, stack order); discount = their sum", "items": { "type": "object", "additionalProperties": false, "required": ["id", "code", "name", "discount"], "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" } } } }
                 }
               },
               "totalBeforeLoyalty": { "$ref": "#/components/schemas/Vnd" },
@@ -1010,7 +1021,7 @@
                       "type": ["object", "null"],
                       "additionalProperties": false,
                       "required": ["id", "code", "name", "discount"],
-                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" }, "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6: nights the discount covers; absent = the whole stay" }, "totalNights": { "type": "integer", "minimum": 1 } }
+                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" }, "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6: nights the discount covers; absent = the whole stay" }, "totalNights": { "type": "integer", "minimum": 1 }, "stack": { "type": "array", "description": "PC-1: the promotions added together (2+, stack order); discount = their sum", "items": { "type": "object", "additionalProperties": false, "required": ["id", "code", "name", "discount"], "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" } } } } }
                     },
                     "total": { "description": "Only with applyPublicPromotions: subtotal − public promotion discount.", "$ref": "#/components/schemas/Vnd" }
                   }
@@ -1644,6 +1655,24 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["expectedVersion"], "properties": { "expectedVersion": { "type": "integer" } } } } } },
         "responses": { "200": { "$ref": "#/components/responses/Promotion" }, "default": { "$ref": "#/components/responses/Error" } }
       }
+    },
+    "/internal/v1/promotions/preview": {
+      "post": {"operationId": "previewPromotions", "x-callers": ["admin-bff"], "summary": "PC-1: Admin sandbox — every promotion judged against one real stay + what a guest gets automatically. Reads only.", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["roomId", "bookingType", "checkinAt", "checkoutAt"], "properties": {"roomId": {"type": "string"}, "bookingType": {"$ref": "#/components/schemas/BookingType"}, "checkinAt": {"type": "string"}, "checkoutAt": {"type": "string"}, "numGuests": {"type": "integer"}, "phone": {"type": "string"}}}}}}, "responses": {"200": {"description": "Preview", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["room", "stay", "price", "promotions", "automatic", "tier"], "properties": {"room": {"type": "object"}, "stay": {"type": "object"}, "price": {"type": "object", "additionalProperties": false, "required": ["ratePlanCode", "comboLabel", "basePrice", "holidaySurcharge", "extraGuestFee", "extraFee", "subtotal", "nights"], "properties": {"ratePlanCode": {"type": "string"}, "comboLabel": {"type": ["string", "null"]}, "basePrice": {"type": "integer"}, "holidaySurcharge": {"type": "integer"}, "extraGuestFee": {"type": "integer"}, "extraFee": {"type": "integer"}, "subtotal": {"type": "integer"}, "nights": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["date", "basePrice", "holidaySurcharge"], "properties": {"date": {"type": "string"}, "basePrice": {"type": "integer"}, "holidaySurcharge": {"type": "integer"}}}}}}, "promotions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "name", "code", "campaignId", "campaignName", "isPublic", "isStackable", "stackPriority", "eligible", "reasonCode", "reason", "discount", "appliedNights", "totalNights"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "code": {"type": ["string", "null"]}, "campaignId": {"type": ["string", "null"]}, "campaignName": {"type": ["string", "null"]}, "isPublic": {"type": "boolean"}, "isStackable": {"type": "boolean"}, "stackPriority": {"type": "integer"}, "eligible": {"type": "boolean"}, "reasonCode": {"type": ["string", "null"]}, "reason": {"type": ["string", "null"]}, "discount": {"type": "integer"}, "appliedNights": {"type": ["integer", "null"]}, "totalNights": {"type": ["integer", "null"]}}}}, "automatic": {"type": "object", "additionalProperties": false, "required": ["stacked", "discount", "total", "parts"], "properties": {"stacked": {"type": "boolean"}, "discount": {"type": "integer"}, "total": {"type": "integer"}, "parts": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "name", "discount"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "discount": {"type": "integer"}}}}}}, "tier": {"type": ["string", "null"]}}}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotions/stack-order": {
+      "put": {"operationId": "setStackOrder", "x-callers": ["admin-bff"], "x-required-role": "manager", "summary": "PC-1: stack order of stackable promotions (stack_priority 10, 20, …; version not bumped)", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["order"], "properties": {"order": {"type": "array", "items": {"type": "string"}}}}}}}, "responses": {"200": {"description": "New order", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["order"], "properties": {"order": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "stackPriority"], "properties": {"id": {"type": "string"}, "stackPriority": {"type": "integer"}}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotion-campaigns": {
+      "get": {"operationId": "listCampaigns", "x-callers": ["admin-bff"], "parameters": [{"name": "includeArchived", "in": "query", "schema": {"enum": ["0", "1"]}}], "responses": {"200": {"description": "Campaigns", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["campaigns"], "properties": {"campaigns": {"type": "array", "items": {"$ref": "#/components/schemas/Campaign"}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "createCampaign", "x-callers": ["admin-bff"], "x-required-role": "manager", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}, "description": {"type": ["string", "null"]}, "startDate": {"type": ["string", "null"]}, "endDate": {"type": ["string", "null"]}, "isActive": {"type": "boolean"}}}}}}, "responses": {"201": {"$ref": "#/components/responses/Campaign"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotion-campaigns/{campaignId}": {
+      "parameters": [{"$ref": "#/components/parameters/CampaignId"}],
+      "patch": {"operationId": "updateCampaign", "x-callers": ["admin-bff"], "x-required-role": "manager", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {"expectedVersion": {"type": "integer"}, "name": {"type": "string"}, "description": {"type": ["string", "null"]}, "startDate": {"type": ["string", "null"]}, "endDate": {"type": ["string", "null"]}, "isActive": {"type": "boolean"}}}}}}, "responses": {"200": {"$ref": "#/components/responses/Campaign"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotion-campaigns/{campaignId}/archive": {
+      "parameters": [{"$ref": "#/components/parameters/CampaignId"}],
+      "post": {"operationId": "archiveCampaign", "x-callers": ["admin-bff"], "x-required-role": "manager", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {"expectedVersion": {"type": "integer"}}}}}}, "responses": {"200": {"$ref": "#/components/responses/Campaign"}, "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/internal/v1/promotion-categories": {
       "get": {

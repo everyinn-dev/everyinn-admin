@@ -989,6 +989,13 @@ export interface CorePromotionDto {
   blackoutDates?: string[];
   isPublic?: boolean;
   isStackableWithHoliday?: boolean | number;
+  /** PC-1 */
+  campaignId?: string | null;
+  campaignName?: string | null;
+  campaignActive?: boolean;
+  isStackable?: boolean;
+  stackPriority?: number;
+  exclusionRules?: { days: number[]; bookingTypes: BookingType[] }[];
   usageLimit: number | null;
   maxUsesPerGuest?: number | null;
   usedCount: number;
@@ -1032,6 +1039,24 @@ export function applicableRoomIdsFromBody(body: Record<string, unknown>): string
   return [...new Set(raw.filter((id): id is string => typeof id === "string" && id.length > 0))];
 }
 
+/**
+ * PC-1: campaign / stacking / exclusion fields of a create or update body (snake or camel case). Only what was sent
+ * is returned, so PATCH leaves Core's values alone.
+ */
+export function promotionExtrasFromBody(body: Record<string, any>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const pick = (a: string, b: string) => (body[a] !== undefined ? body[a] : body[b]);
+  const campaign = pick("campaign_id", "campaignId");
+  if (campaign !== undefined) out.campaignId = campaign ? String(campaign) : null;
+  const stackable = pick("is_stackable", "isStackable");
+  if (stackable !== undefined) out.isStackable = Boolean(stackable);
+  const priority = pick("stack_priority", "stackPriority");
+  if (priority !== undefined && priority !== null && priority !== "") out.stackPriority = Number(priority);
+  const rules = pick("exclusion_rules", "exclusionRules");
+  if (rules !== undefined) out.exclusionRules = Array.isArray(rules) ? rules.filter((r: any) => Array.isArray(r?.days) && r.days.length > 0) : [];
+  return out;
+}
+
 export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: number } {
   return {
     id: p.id,
@@ -1060,6 +1085,12 @@ export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: n
     blackout_dates: p.blackoutDates ?? [],
     is_stackable_with_holiday: typeof p.isStackableWithHoliday === "boolean" ? (p.isStackableWithHoliday ? 1 : 0) : (p.isStackableWithHoliday ?? 1),
     is_public: p.isPublic ? 1 : 0,
+    campaign_id: p.campaignId ?? null,
+    campaign_name: p.campaignName ?? null,
+    campaign_active: p.campaignActive ?? true,
+    is_stackable: p.isStackable ? 1 : 0,
+    stack_priority: p.stackPriority ?? 100,
+    exclusion_rules: p.exclusionRules ?? [],
     usage_limit: p.usageLimit ?? null,
     max_uses_per_guest: p.maxUsesPerGuest ?? null,
     used_count: p.usedCount,

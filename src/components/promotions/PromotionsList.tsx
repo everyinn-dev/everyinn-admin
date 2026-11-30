@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Promotion, PromotionCategory, PromotionBadgeColor } from "@/types/promotions";
+import { Promotion, PromotionCampaign, PromotionCategory, PromotionBadgeColor } from "@/types/promotions";
+import { promotionStatus, STATUS_LABEL, todayVn, type PromotionStatus } from "@/lib/promotionStatus";
+import { exclusionSummary, fmtDate } from "./PromotionExclusions";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { useRooms, roomNumberMap } from "@/lib/useRooms";
@@ -9,11 +11,25 @@ import { useRooms, roomNumberMap } from "@/lib/useRooms";
 interface PromotionsListProps {
   promotions: Promotion[];
   categories: PromotionCategory[];
+  /** PC-1: Admin campaigns (not archived) */
+  campaigns?: PromotionCampaign[];
   loading: boolean;
   onRefresh: () => void;
   onEdit: (promotion: Promotion) => void;
-  onCreateNew: () => void;
+  /** campaignId = "+ Ưu đãi" inside a campaign */
+  onCreateNew: (campaignId?: string | null) => void;
+  onCreateCampaign?: () => void;
+  onEditCampaign?: (campaign: PromotionCampaign) => void;
 }
+
+const STATUS_PILL: Record<PromotionStatus, string> = {
+  live: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  paused: "bg-slate-100 text-slate-600 border-slate-300",
+  campaign_paused: "bg-slate-100 text-slate-600 border-slate-300",
+  expired: "bg-rose-100 text-rose-800 border-rose-300",
+  upcoming: "bg-sky-100 text-sky-800 border-sky-300",
+};
+const dmy = (d: string | null | undefined) => (d ? fmtDate(d) : "…");
 
 const BADGE_COLOR_STYLES: Record<PromotionBadgeColor, { bg: string; text: string; border: string }> = {
   purple: { bg: "bg-purple-50", text: "text-purple-800", border: "border-purple-200" },
@@ -27,19 +43,33 @@ const BADGE_COLOR_STYLES: Record<PromotionBadgeColor, { bg: string; text: string
 export const PromotionsList: React.FC<PromotionsListProps> = ({
   promotions,
   categories,
+  campaigns = [],
   loading,
   onRefresh,
   onEdit,
   onCreateNew,
+  onCreateCampaign,
+  onEditCampaign,
 }) => {
   const toast = useToast();
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState<"all" | "active" | "expired" | "inactive">("all");
+  const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
+  const [campaignBusy, setCampaignBusy] = useState<string | null>(null);
+  const campaignById = new Map(campaigns.map((c) => [c.id, c]));
+  const statusOf = (p: Promotion) => promotionStatus(p, todayStr, p.campaign_id ? campaignById.get(p.campaign_id) : null);
+  // stack position among the stackable promotions (1-based)
+  const stackRank = new Map(
+    promotions
+      .filter((p) => p.is_stackable === 1)
+      .sort((a, b) => (a.stack_priority ?? 100) - (b.stack_priority ?? 100) || a.name.localeCompare(b.name))
+      .map((p, i) => [p.id, i + 1]),
+  );
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayVn(); // #8: VN business date (was UTC)
   // RP-3: room numbers for room-limited promotions (rooms load only when one exists)
   const hasRoomLimits = promotions.some((p) => (p.applicable_room_ids?.length ?? 0) > 0);
   const roomNumbers = roomNumberMap(useRooms(hasRoomLimits));
@@ -60,14 +90,18 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
       return false;
     }
 
-    // Status
-    const isExpired = p.end_date && p.end_date < todayStr;
+    // Campaign
+    if (selectedCampaign === "none" && p.campaign_id) return false;
+    if (selectedCampaign !== "all" && selectedCampaign !== "none" && p.campaign_id !== selectedCampaign) return false;
+
+    // Status (campaign included)
+    const st = statusOf(p);
     if (selectedStatus === "active") {
-      if (!p.is_active || isExpired) return false;
+      if (st !== "live" && st !== "upcoming") return false;
     } else if (selectedStatus === "expired") {
-      if (!isExpired) return false;
+      if (st !== "expired") return false;
     } else if (selectedStatus === "inactive") {
-      if (p.is_active) return false;
+      if (st !== "paused" && st !== "campaign_paused") return false;
     }
 
     return true;
@@ -124,88 +158,49 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     }
   };
 
+  const toggleCampaign = async (c: PromotionCampaign) => {
+    try {
+      setCampaignBusy(c.id);
+      const res = await fetch(`/api/promotions/campaigns/${c.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: c.version, isActive: !c.isActive }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Không đổi được trạng thái chiến dịch.");
+      toast.success(c.isActive ? `Đã tắt chiến dịch "${c.name}" — các ưu đãi bên trong ngừng áp dụng.` : `Đã bật chiến dịch "${c.name}".`, "Cập nhật thành công");
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.message, "Lỗi");
+    } finally {
+      setCampaignBusy(null);
+    }
+  };
+
+  const archiveCampaign = async (c: PromotionCampaign) => {
+    if (!confirm(`Lưu trữ chiến dịch "${c.name}"? ${c.promoCount} ưu đãi bên trong sẽ ngừng áp dụng (vẫn giữ lịch sử).`)) return;
+    try {
+      setCampaignBusy(c.id);
+      const res = await fetch(`/api/promotions/campaigns/${c.id}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: c.version }) });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Không lưu trữ được chiến dịch.");
+      toast.success(`Đã lưu trữ chiến dịch "${c.name}".`, "Đã lưu trữ");
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.message, "Lỗi");
+    } finally {
+      setCampaignBusy(null);
+    }
+  };
+
   const copyCode = (code: string) => {
     navigator.clipboard.writeText(code);
     toast.success(`Đã copy mã: ${code}`, "Copy thành công");
   };
 
-  return (
-    <div className="space-y-4">
-      {/* Filter and Search Bar */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        {/* Search */}
-        <div className="relative flex-1">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-            🔍
-          </span>
-          <input
-            type="text"
-            placeholder="Tìm theo tên ưu đãi, mã voucher..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white shadow-2xs"
-          />
-        </div>
-
-        {/* Dropdowns */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          {/* Category Filter */}
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
-          >
-            <option value="all">Tất cả loại ưu đãi</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value as any)}
-            className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="active">Đang áp dụng</option>
-            <option value="expired">Đã hết hạn</option>
-            <option value="inactive">Đang tạm dừng</option>
-          </select>
-
-          {/* Add Promotion Button */}
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            onClick={onCreateNew}
-            leftIcon={<span>✨</span>}
-            className="shrink-0"
-          >
-            Tạo Ưu Đãi
-          </Button>
-        </div>
-      </div>
-
-      {/* Promotions Cards Grid */}
-      {loading ? (
-        <div className="p-12 text-center text-xs text-slate-500 font-medium">
-          Đang tải danh sách ưu đãi...
-        </div>
-      ) : filteredPromotions.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-slate-200 p-12 text-center shadow-xs space-y-3">
-          <div className="text-4xl">🏷️</div>
-          <p className="text-sm font-bold text-slate-800">Không tìm thấy chương trình ưu đãi nào</p>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Thử thay đổi bộ lọc tìm kiếm hoặc bấm nút &quot;Tạo Ưu Đãi&quot; để thiết lập chương trình khuyến mãi mới.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredPromotions.map((p) => {
-            const isExpired = !!(p.end_date && p.end_date < todayStr);
+  const renderCard = (p: Promotion) => {
+            const st = statusOf(p);
+            const isExpired = st === "expired";
             const isSeasonal = !!(p.start_date || p.end_date);
             const badgeStyle =
               BADGE_COLOR_STYLES[(p.category_color as PromotionBadgeColor) || "purple"] || BADGE_COLOR_STYLES.purple;
@@ -214,7 +209,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
               <div
                 key={p.id}
                 className={`rounded-2xl bg-white border transition-all shadow-xs flex flex-col justify-between overflow-hidden ${
-                  !p.is_active
+                  st === "paused" || st === "campaign_paused"
                     ? "opacity-65 border-slate-200 bg-slate-50/50"
                     : isExpired
                     ? "border-rose-200 bg-rose-50/20"
@@ -233,17 +228,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                     </span>
 
                     {/* Status Pill */}
-                    <span
-                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                        !p.is_active
-                          ? "bg-slate-100 text-slate-600 border-slate-300"
-                          : isExpired
-                          ? "bg-rose-100 text-rose-800 border-rose-300"
-                          : "bg-emerald-100 text-emerald-800 border-emerald-300"
-                      }`}
-                    >
-                      {!p.is_active ? "Tạm Dừng" : isExpired ? "Hết Hạn" : "Đang Chạy"}
-                    </span>
+                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${STATUS_PILL[st]}`}>{STATUS_LABEL[st]}</span>
                   </div>
 
                   {/* Title & Voucher Code */}
@@ -251,11 +236,18 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                     <h3 className="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">
                       {p.name}
                     </h3>
-                    {p.is_public === 1 && (
-                      <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800" title="Home (AI lễ tân) giới thiệu và tự áp ưu đãi này">
-                        🤖 Công khai cho Home
-                      </span>
-                    )}
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {p.is_public === 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800" title="Home (AI lễ tân) giới thiệu và tự áp ưu đãi này">
+                          🤖 Công khai cho Home
+                        </span>
+                      )}
+                      {p.is_stackable === 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800" title="Cộng dồn với ưu đãi cộng dồn khác; số = thứ tự cộng">
+                          ➕ Cộng dồn #{stackRank.get(p.id) ?? "?"}
+                        </span>
+                      )}
+                    </div>
                     {p.code && (
                       <div className="mt-1.5 flex items-center gap-1.5">
                         <span className="font-mono text-xs font-extrabold bg-slate-100 text-slate-800 px-2 py-0.5 rounded border border-slate-200 tracking-wider">
@@ -340,12 +332,20 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                       )}
                     </div>
 
+                    {/* PC-1: exclusions */}
+                    {((p.exclusion_rules?.length ?? 0) > 0 || (p.blackout_dates?.length ?? 0) > 0) && (
+                      <div className="text-[11px] text-rose-700">
+                        <span className="font-bold">Không áp dụng:</span>{" "}
+                        {[exclusionSummary(p.exclusion_rules), (p.blackout_dates?.length ?? 0) > 0 ? `${p.blackout_dates!.length} ngày cao điểm` : ""].filter(Boolean).join(" · ")}
+                      </div>
+                    )}
+
                     {/* Validity Period */}
                     <div className="flex items-center gap-1.5 pt-1 text-slate-600 font-medium">
                       <span>🗓️</span>
                       {isSeasonal ? (
                         <span>
-                          {p.start_date || "Ngay"} ➔ {p.end_date || "Vô thời hạn"}
+                          {p.start_date ? dmy(p.start_date) : "Ngay"} ➔ {p.end_date ? dmy(p.end_date) : "Vô thời hạn"}
                         </span>
                       ) : (
                         <span className="text-emerald-700 font-semibold">Áp dụng quanh năm</span>
@@ -398,7 +398,157 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                 </div>
               </div>
             );
-          })}
+  };
+
+  // PC-1: grouped by campaign (each campaign header + its promotions), then the promotions outside any campaign
+  const groups: { campaign: PromotionCampaign | null; items: Promotion[] }[] = [
+    ...campaigns
+      .filter((c) => selectedCampaign === "all" || selectedCampaign === c.id)
+      .map((c) => ({ campaign: c, items: filteredPromotions.filter((p) => p.campaign_id === c.id) })),
+    ...(selectedCampaign === "all" || selectedCampaign === "none"
+      ? [{ campaign: null, items: filteredPromotions.filter((p) => !p.campaign_id || !campaignById.has(p.campaign_id)) }]
+      : []),
+  ].filter((g) => g.campaign !== null || g.items.length > 0);
+
+  return (
+    <div className="space-y-4">
+      {/* Filter and Search Bar */}
+      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        {/* Search */}
+        <div className="relative flex-1">
+          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+            🔍
+          </span>
+          <input
+            type="text"
+            placeholder="Tìm theo tên ưu đãi, mã voucher..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-emerald-600 focus:bg-white shadow-2xs"
+          />
+        </div>
+
+        {/* Dropdowns */}
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          {/* Category Filter */}
+          <select
+            value={selectedCategory}
+            onChange={(e) => setSelectedCategory(e.target.value)}
+            className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
+          >
+            <option value="all">Tất cả loại ưu đãi</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.icon} {c.name}
+              </option>
+            ))}
+          </select>
+
+          {/* PC-1: campaign filter */}
+          <select
+            value={selectedCampaign}
+            onChange={(e) => setSelectedCampaign(e.target.value)}
+            className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
+          >
+            <option value="all">Tất cả chiến dịch</option>
+            <option value="none">Không thuộc chiến dịch</option>
+            {campaigns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={selectedStatus}
+            onChange={(e) => setSelectedStatus(e.target.value as any)}
+            className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="active">Đang áp dụng</option>
+            <option value="expired">Đã hết hạn</option>
+            <option value="inactive">Đang tạm dừng</option>
+          </select>
+
+          {/* Add Promotion Button */}
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => onCreateNew(null)}
+            leftIcon={<span>✨</span>}
+            className="shrink-0"
+          >
+            Tạo Ưu Đãi
+          </Button>
+          {onCreateCampaign && (
+            <Button type="button" variant="secondary" size="sm" onClick={onCreateCampaign} leftIcon={<span>📦</span>} className="shrink-0">
+              Tạo Chiến Dịch
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Promotions Cards Grid */}
+      {loading ? (
+        <div className="p-12 text-center text-xs text-slate-500 font-medium">
+          Đang tải danh sách ưu đãi...
+        </div>
+      ) : filteredPromotions.length === 0 && campaigns.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-slate-200 p-12 text-center shadow-xs space-y-3">
+          <div className="text-4xl">🏷️</div>
+          <p className="text-sm font-bold text-slate-800">Không tìm thấy chương trình ưu đãi nào</p>
+          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            Thử thay đổi bộ lọc tìm kiếm hoặc bấm nút &quot;Tạo Ưu Đãi&quot; để thiết lập chương trình khuyến mãi mới.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {groups.map(({ campaign: c, items }) => (
+            <section key={c?.id ?? "none"} className="space-y-3">
+              {c ? (
+                <div className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${c.isActive ? "bg-amber-50/70 border-amber-200" : "bg-slate-50 border-slate-200"}`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-base">📦</span>
+                      <h3 className="text-sm font-extrabold text-slate-900">{c.name}</h3>
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${c.isActive ? "bg-emerald-100 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-600 border-slate-300"}`}>
+                        {c.isActive ? "Chiến dịch đang bật" : "Chiến dịch đang tắt"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      🗓️ {c.startDate || c.endDate ? `${dmy(c.startDate)} → ${dmy(c.endDate)}` : "Không giới hạn ngày"} · {c.activePromoCount}/{c.promoCount} ưu đãi đang bật
+                      {c.description ? ` · ${c.description}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button type="button" onClick={() => toggleCampaign(c)} disabled={campaignBusy === c.id} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${c.isActive ? "bg-white text-slate-700 border-slate-300" : "bg-emerald-600 text-white border-emerald-700"}`}>
+                      {c.isActive ? "Tắt chiến dịch" : "Bật chiến dịch"}
+                    </button>
+                    <button type="button" onClick={() => onCreateNew(c.id)} className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-emerald-800 border-emerald-300">
+                      + Ưu đãi
+                    </button>
+                    {onEditCampaign && (
+                      <button type="button" onClick={() => onEditCampaign(c)} className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-slate-700 border-slate-300">
+                        ✏️ Sửa
+                      </button>
+                    )}
+                    <button type="button" onClick={() => archiveCampaign(c)} disabled={campaignBusy === c.id} title="Lưu trữ chiến dịch" className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">
+                      🗄️
+                    </button>
+                  </div>
+                </div>
+              ) : campaigns.length > 0 ? (
+                <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wide">Ưu đãi không thuộc chiến dịch</h3>
+              ) : null}
+              {items.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{items.map(renderCard)}</div>
+              ) : (
+                <p className="text-[11px] text-slate-500 px-1">Chưa có ưu đãi nào trong chiến dịch này{filteredPromotions.length !== promotions.length ? " (theo bộ lọc)" : ""}.</p>
+              )}
+            </section>
+          ))}
         </div>
       )}
     </div>
