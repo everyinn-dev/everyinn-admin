@@ -44,7 +44,8 @@
 		"AI_NAV_ENABLED": "false",
 		// RP-3: ROOM_PRICING_ENABLED shows the per-room list price UI (calendar ✏️, "Giá niêm yết", promotion rooms).
 		// Prices themselves follow Booking Core's room_pricing switch, not this flag.
-		"ROOM_PRICING_ENABLED": "false"
+		// D-12 go-live (owner 2026-11-30): "true" on prod. Revert = "false" + Core ops/rp/room_pricing_off.sql.
+		"ROOM_PRICING_ENABLED": "true"
 	},
 	// Production Service Bindings to the Cores (Phase 1.5, P-3 / S6).
 	"services": [
