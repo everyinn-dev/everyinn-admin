@@ -26,10 +26,10 @@ export const ROOM_CATALOG: readonly RoomDisplayMeta[] = [
  * lists them (it lists the rooms of ACTIVE branches only), so nothing shows before the branch goes live.
  */
 export const PREMIER_ROOMS: readonly RoomDisplayMeta[] = [
-  { id: "premier-pre00", number: "PRE00", label: "Premier PRE00", roomClass: "premier" },
-  { id: "premier-pre01", number: "PRE01", label: "Premier PRE01", roomClass: "premier" },
-  { id: "premier-pre02", number: "PRE02", label: "Premier PRE02", roomClass: "premier" },
-  { id: "premier-pre03", number: "PRE03", label: "Premier PRE03", roomClass: "premier" },
+  { id: "premier-pre00", number: "S00", label: "Premier S00", roomClass: "premier" },
+  { id: "premier-pre01", number: "S01", label: "Premier S01", roomClass: "premier" },
+  { id: "premier-pre02", number: "S02", label: "Premier S02", roomClass: "premier" },
+  { id: "premier-pre03", number: "S03", label: "Premier S03", roomClass: "premier" },
 ];
 
 export const ROOM_BY_ID: ReadonlyMap<string, RoomDisplayMeta> = new Map([...ROOM_CATALOG, ...PREMIER_ROOMS].map((r) => [r.id, r]));

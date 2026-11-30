@@ -29,14 +29,14 @@ describe("lockbox rows", () => {
   it("after go-live: Premier rooms reported by agent-core are appended with their labels", () => {
     const rows = lockboxRooms([
       { roomId: "sig-102", roomNumber: "102" },
-      { roomId: "premier-pre00", roomNumber: "PRE00" },
-      { roomId: "premier-pre03", roomNumber: "PRE03" },
+      { roomId: "premier-pre00", roomNumber: "S00" },
+      { roomId: "premier-pre03", roomNumber: "S03" },
     ]);
     assert.equal(rows.length, 8);
     assert.deepEqual(rows.slice(6).map((r) => [r.id, r.label, r.roomClass]), [
-      ["premier-pre00", "Premier PRE00", "premier"],
-      ["premier-pre03", "Premier PRE03", "premier"],
+      ["premier-pre00", "Premier S00", "premier"],
+      ["premier-pre03", "Premier S03", "premier"],
     ]);
-    assert.equal(ROOM_BY_ID.get("premier-pre02")?.number, "PRE02");
+    assert.equal(ROOM_BY_ID.get("premier-pre02")?.number, "S02");
   });
 });
