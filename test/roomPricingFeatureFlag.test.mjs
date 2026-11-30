@@ -69,9 +69,9 @@ test("isRoomPricingEnabled is fail-closed unless ROOM_PRICING_ENABLED is 'true'"
   }
 });
 
-test("wrangler.jsonc keeps room pricing UI off in prod top-level vars and on in env.dev for UAT", () => {
+test("wrangler.jsonc: room pricing UI on in prod (D-12 go-live 2026-11-30) and in env.dev", () => {
   const cfg = JSON.parse(stripJsonc(readFileSync(resolve("../wrangler.jsonc"), "utf8")));
-  assert.equal(cfg.vars?.ROOM_PRICING_ENABLED, "false");
+  assert.equal(cfg.vars?.ROOM_PRICING_ENABLED, "true");
   assert.equal(cfg.env?.dev?.vars?.ROOM_PRICING_ENABLED, "true");
 });
 
