@@ -125,6 +125,7 @@
           "holidayRuleName": { "type": ["string", "null"] },
           "holidaySurchargePercent": { "type": "number" },
           "holidaySurchargeAmount": { "$ref": "#/components/schemas/Vnd" },
+          "basePrice": { "$ref": "#/components/schemas/Vnd", "description": "RP-6: the real list/calendar price of this night (baseRate is the stay average when nights differ)" },
           "holidaySurcharge": { "$ref": "#/components/schemas/Vnd" },
           "extraGuests": { "type": "integer" },
           "extraGuestFee": { "$ref": "#/components/schemas/Vnd" }
@@ -906,7 +907,9 @@
                   "eligible": { "type": "boolean" },
                   "reasonCode": { "$ref": "#/components/schemas/NullableString" },
                   "reason": { "$ref": "#/components/schemas/NullableString" },
-                  "discount": { "$ref": "#/components/schemas/Vnd" }
+                  "discount": { "$ref": "#/components/schemas/Vnd" },
+                  "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6 (promo_nightly): nights the discount covers; absent = the whole stay" },
+                  "totalNights": { "type": "integer", "minimum": 1 }
                 }
               },
               "totalBeforeLoyalty": { "$ref": "#/components/schemas/Vnd" },
@@ -1007,7 +1010,7 @@
                       "type": ["object", "null"],
                       "additionalProperties": false,
                       "required": ["id", "code", "name", "discount"],
-                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" } }
+                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" }, "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6: nights the discount covers; absent = the whole stay" }, "totalNights": { "type": "integer", "minimum": 1 } }
                     },
                     "total": { "description": "Only with applyPublicPromotions: subtotal − public promotion discount.", "$ref": "#/components/schemas/Vnd" }
                   }
@@ -1368,6 +1371,7 @@
           "rates": { "type": "object" },
           "roomRates": { "type": "object", "description": "RP-2: per selling room id { combo3h, overnight, dayroom, extraHourFee } — the room's own list price while room pricing is on, else its class price", "additionalProperties": { "type": "object" } },
           "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
+          "promoNightly": { "$ref": "#/components/schemas/RoomPricingSwitch", "description": "RP-6: true = promotions discount only the nights they cover" },
           "extraGuest": { "type": "object" },
           "hourly": { "type": "object" },
           "overnight": { "$ref": "#/components/schemas/OvernightShiftsConfig" },

@@ -91,6 +91,7 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
         eligible: evaluation.eligible,
         reason: evaluation.reason,
         discountAmount: evaluation.discountAmount,
+        nights: evaluation.coveredNights ? `${evaluation.coveredNights}/${evaluation.totalNights} đêm` : null,
       };
     });
   }, [promotions, roomClass, roomId, bookingType, checkinAt, checkoutAt, basePrice, rawSubtotal, hasHolidaySurcharge, memberTier]);
@@ -196,7 +197,7 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
           </span>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {evaluatedPromotions.map(({ promotion, eligible, reason, discountAmount }) => {
+            {evaluatedPromotions.map(({ promotion, eligible, reason, discountAmount, nights }) => {
               const isSelected = selectedPromotion?.id === promotion.id;
               const isLoyaltyDeal =
                 promotion.applicable_loyalty_tiers &&
@@ -259,6 +260,7 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
                         <strong className="font-mono">
                           {discountAmount.toLocaleString("vi-VN")} đ
                         </strong>
+                        {nights && <span className="ml-1 font-normal text-emerald-700">(áp dụng {nights})</span>}
                       </span>
                     ) : (
                       <span className="text-rose-600 font-medium text-[10px] line-clamp-1">
