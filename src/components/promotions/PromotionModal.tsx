@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Promotion,
   PromotionCategory,
@@ -11,6 +11,9 @@ import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
+import { useAdminStaff } from "../layout/AdminShell";
+import { useRooms } from "@/lib/useRooms";
+import { branchLabel } from "@/lib/roomClasses";
 
 interface PromotionModalProps {
   isOpen: boolean;
@@ -58,6 +61,10 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   onSaved,
 }) => {
   const toast = useToast();
+  // RP-3: "Phòng áp dụng" only with ROOM_PRICING_ENABLED; rooms are loaded only then
+  const roomPricingUi = Boolean(useAdminStaff()?.roomPricingEnabled);
+  const rooms = useRooms(roomPricingUi && isOpen);
+  const [roomIds, setRoomIds] = useState<string[]>([]);
 
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -118,6 +125,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setMaxDiscountAmount(promotion.max_discount_amount ?? "");
       setMinOrderAmount(promotion.min_order_amount ?? 0);
       setRoomClasses(promotion.applicable_room_classes || ["haven", "signature"]);
+      setRoomIds(promotion.applicable_room_ids || []);
       setBookingTypes(promotion.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
       setLoyaltyTiers(promotion.applicable_loyalty_tiers || ["new", "bronze", "silver", "gold"]);
       setDaysOfWeek(promotion.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
@@ -144,6 +152,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setMaxDiscountAmount(100000);
       setMinOrderAmount(0);
       setRoomClasses(["haven", "signature"]);
+      setRoomIds([]);
       setBookingTypes(["hourly", "overnight", "dayuse", "custom"]);
       setLoyaltyTiers(["new", "bronze", "silver", "gold"]);
       setDaysOfWeek([0, 1, 2, 3, 4, 5, 6]);
@@ -164,9 +173,28 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   }
 
   const toggleRoomClass = (rc: RoomClass) => {
+    // RP-3: deselecting a class drops its rooms from the room selection
+    if (roomClasses.includes(rc) && roomClasses.length > 1) {
+      setRoomIds((prev) => prev.filter((id) => rooms.find((r) => r.id === id)?.room_class !== rc));
+    }
     setRoomClasses((prev) =>
       prev.includes(rc) ? (prev.length > 1 ? prev.filter((r) => r !== rc) : prev) : [...prev, rc]
     );
+  };
+
+  // RP-3: rooms of the selected classes, grouped by branch
+  const roomGroups = useMemo(() => {
+    const groups = new Map<string, typeof rooms>();
+    for (const r of rooms) {
+      if (!roomClasses.includes(r.room_class)) continue;
+      const key = r.property_id ?? "";
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    return [...groups.entries()];
+  }, [rooms, roomClasses]);
+
+  const toggleRoomId = (id: string) => {
+    setRoomIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const toggleBookingType = (bt: BookingType) => {
@@ -222,6 +250,15 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             : null,
         min_order_amount: Number(minOrderAmount) || 0,
         applicable_room_classes: roomClasses,
+        // RP-3: sent only with the flag on, so the old modal never touches Core's room limit
+        ...(roomPricingUi
+          ? {
+              applicable_room_ids: roomIds.filter((id) => {
+                const room = rooms.find((r) => r.id === id);
+                return !room || roomClasses.includes(room.room_class);
+              }),
+            }
+          : {}),
         applicable_booking_types: bookingTypes,
         applicable_loyalty_tiers: loyaltyTiers,
         applicable_days_of_week: daysOfWeek,
@@ -620,6 +657,48 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* RP-3: room limit (ROOM_PRICING_ENABLED only) — none selected = every room of the selected classes */}
+        {roomPricingUi && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700 uppercase tracking-wide block">Phòng áp dụng:</label>
+              {roomIds.length > 0 ? (
+                <button type="button" onClick={() => setRoomIds([])} className="text-[11px] font-bold text-slate-500 hover:text-slate-800">
+                  Bỏ chọn phòng
+                </button>
+              ) : null}
+            </div>
+            {roomIds.length === 0 ? (
+              <p className="text-[11px] text-slate-500">Tất cả phòng của hạng đã chọn</p>
+            ) : null}
+            {roomGroups.map(([propertyId, groupRooms]) => (
+              <div key={propertyId} className="space-y-1">
+                {propertyId ? <p className="text-[11px] font-semibold text-slate-500">{branchLabel(propertyId)}</p> : null}
+                <div className="flex flex-wrap gap-1.5">
+                  {groupRooms.map((r) => {
+                    const selected = roomIds.includes(r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => toggleRoomId(r.id)}
+                        aria-pressed={selected}
+                        className={`py-1.5 px-2.5 rounded-lg border text-xs font-bold transition-all ${
+                          selected
+                            ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                            : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        {r.room_number}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Section 5B: OTA v2.0 Advanced Rules (Min Nights, Per-guest limit, Blackout dates, Holiday stacking) */}
         <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">

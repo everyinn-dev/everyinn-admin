@@ -285,6 +285,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
       const raw = calculatePrice({
         bookingType,
         roomClass: selectedRoom.room_class,
+        roomId: selectedRoom.id, // RP-3: per-room list price when Core prices by room
         checkinAt: calculatedCheckinAt,
         checkoutAt: calculatedCheckoutAt,
         earlyCheckinHours: 0,

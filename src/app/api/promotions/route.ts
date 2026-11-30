@@ -2,6 +2,7 @@ import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, newIdempotencyKey } from "@/lib/cores";
 import { toHttpError } from "@/lib/apiError";
 import {
+  applicableRoomIdsFromBody,
   toLegacyPromotion,
   type CorePromotionDto,
   type CorePromotionEnvelope,
@@ -110,6 +111,8 @@ export async function POST(req: Request) {
     if (applicable_room_classes || applicableRoomClasses) {
       coreBody.applicableRoomClasses = applicable_room_classes || applicableRoomClasses;
     }
+    const roomIds = applicableRoomIdsFromBody(body); // RP-3: [] clears the room limit
+    if (roomIds !== undefined) coreBody.applicableRoomIds = roomIds;
     if (applicable_booking_types || applicableBookingTypes) {
       coreBody.applicableBookingTypes = applicable_booking_types || applicableBookingTypes;
     }
