@@ -74,17 +74,19 @@ export function clearAllCache(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Cache config — centralized TTLs (in seconds, 0 = persistent until logout)
+// Cache config — centralized TTLs (in seconds, 0 = persistent until logout).
+// Freshness audit: master data the price estimate reads (rooms, pricing rules, configs) lives 5 minutes, so an edit
+// made on another device (room price, surcharge, switch) reaches every open Admin within minutes, not at logout.
 // ---------------------------------------------------------------------------
 export const CACHE_TTL = {
   /** Staff identity from JWT (tied dynamically to JWT expiresAt) */
   STAFF_IDENTITY: 24 * 60 * 60,
-  /** Room list — persists throughout shift until staff logs out (0 = until logout) */
-  ROOMS: 0,
-  /** Pricing rules — persists throughout shift until staff logs out (0 = until logout) */
-  PRICING_RULES: 0,
-  /** Booking & hourly slot configs — persists throughout shift until staff logs out (0 = until logout) */
-  CONFIGS: 0,
+  /** Room list — 5 min (was: until logout) */
+  ROOMS: 5 * 60,
+  /** Pricing rules — 5 min (was: until logout) */
+  PRICING_RULES: 5 * 60,
+  /** Booking & hourly slot configs — 5 min (was: until logout) */
+  CONFIGS: 5 * 60,
   /** Staff list for filter dropdowns — persists throughout shift until staff logs out (0 = until logout) */
   STAFF_LIST: 0,
 } as const;

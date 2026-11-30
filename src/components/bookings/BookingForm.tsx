@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useCoreRoomPrice } from "@/lib/useCoreRoomPrice";
 import { resolveIntentKey, type IntentKey } from "@/lib/intentKey";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -268,21 +269,40 @@ export const BookingForm: React.FC<BookingFormProps> = ({
     customPrice,
   ]);
 
+  // Freshness audit: Core's price for this room & stay (calendar date prices, current list price) — the local
+  // estimate stays as the breakdown and the fallback while Core answers.
+  const corePrice = useCoreRoomPrice({
+    roomId: selectedRoom?.id,
+    roomClass: selectedRoom?.room_class,
+    bookingType,
+    checkinAt: calculatedCheckinAt,
+    checkoutAt: calculatedCheckoutAt,
+    earlyCheckinHours: calculatedEarlyHours,
+    lateCheckoutHours: calculatedLateHours,
+    numGuests,
+    enabled: bookingType !== "custom",
+  });
+
   // Calculate live pricing with active promotion discount
   const currentPricing = useMemo(() => {
     if (!rawPricing) return null;
-    const validDiscount = Math.min(discountAmount, rawPricing.basePrice);
+    const basePrice = corePrice?.basePrice ?? rawPricing.basePrice;
+    const validDiscount = Math.min(discountAmount, basePrice);
     const totalBeforeDiscount =
+      corePrice?.subtotal ??
       rawPricing.basePrice +
-      rawPricing.holidaySurcharge +
-      rawPricing.totalExtraFee +
-      rawPricing.extraGuestFee;
+        rawPricing.holidaySurcharge +
+        rawPricing.totalExtraFee +
+        rawPricing.extraGuestFee;
     return {
       ...rawPricing,
+      basePrice,
       discountAmount: validDiscount,
       totalPrice: Math.max(0, totalBeforeDiscount - validDiscount),
+      /** true = the total is Core's own price (else the local estimate) */
+      fromCore: !!corePrice,
     };
-  }, [rawPricing, discountAmount]);
+  }, [rawPricing, discountAmount, corePrice]);
 
   // CDP auto-fill (phone lookup or social search): refill the whole guest block from the profile.
   const handleMemberFound = (member: Member) => {
