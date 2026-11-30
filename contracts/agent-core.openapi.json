@@ -3419,6 +3419,96 @@
         }
       }
     },
+    "/internal/v1/payments/inbox": {
+      "get": {
+        "operationId": "listPaymentInbox",
+        "x-callers": ["admin-bff"],
+        "summary": "PAY-IP audit: every bank / gateway / iPhone payment message (PII-stripped), newest first, keyset LIMIT 30",
+        "parameters": [
+          { "name": "status", "in": "query", "required": false, "schema": { "enum": ["received", "matched", "unmatched", "ignored", "error"] } },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" }, "description": "nextCursor of the previous page (<received_at>|<id>)" }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items", "nextCursor"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "provider", "status", "receivedAt"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "provider": { "type": "string" },
+                          "amount": { "type": ["integer", "null"] },
+                          "content": { "type": ["string", "null"] },
+                          "status": { "enum": ["received", "matched", "unmatched", "ignored", "error"] },
+                          "sessionId": { "type": ["string", "null"] },
+                          "note": { "type": ["string", "null"] },
+                          "receivedAt": { "type": "string" },
+                          "processedAt": { "type": ["string", "null"] },
+                          "bank": { "type": ["string", "null"] },
+                          "accountTail": { "type": ["string", "null"] },
+                          "balanceAfter": { "type": ["integer", "null"] },
+                          "bankTime": { "type": ["string", "null"] },
+                          "deviceId": { "type": ["string", "null"] }
+                        }
+                      }
+                    },
+                    "nextCursor": { "type": ["string", "null"] }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/payments/devices": {
+      "get": {
+        "operationId": "listPaymentDevices",
+        "x-callers": ["admin-bff"],
+        "summary": "PAY-IP: the iPhones forwarding bank notifications and when each was last heard",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["devices"],
+                  "properties": {
+                    "devices": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "lastSeenAt", "lastEvent", "silent"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "lastSeenAt": { "type": "string" },
+                          "lastEvent": { "enum": ["notification", "heartbeat", "test"] },
+                          "lastTxnAt": { "type": ["string", "null"] },
+                          "battery": { "type": ["integer", "null"] },
+                          "silent": { "type": "boolean" },
+                          "createdAt": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/internal/v1/sessions/{sessionId}/confirm": {
       "post": {
         "operationId": "confirmSession",
