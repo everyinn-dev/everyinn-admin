@@ -5,17 +5,63 @@
  */
 import type { OvernightShift } from "./stay";
 
+/** MP-2: premier = Every Inn Cầm Bá Thước (prop-02). Display names / colours live in each app's class registry. */
+export type RoomClass = "haven" | "signature" | "premier";
+type ClassRates = { combo3h: number | null; overnight: number | null; dayroom: number | null; extraHourFee: number };
+
+/** MP-2: one branch of the chain (Booking Core properties). */
+export interface PropertyInfo {
+  id: string;
+  name: string;
+  address: string;
+  hotline?: string | null;
+}
+
 export interface Storefront {
   catalogVersion: number;
   bank: { bankId: string | null; account: string | null; holderName: string | null } | null;
-  rooms: { id: string; roomNumber: string; name: string; roomClass: "haven" | "signature"; floor: number; areaSqm: number | null; maxGuests: number }[];
-  rates: Record<"haven" | "signature", { combo3h: number | null; overnight: number | null; dayroom: number | null; extraHourFee: number }>;
+  /** MP-2: every active branch (absent on an older Core) */
+  properties?: PropertyInfo[];
+  rooms: { id: string; propertyId?: string; roomNumber: string; name: string; roomClass: RoomClass; floor: number; areaSqm: number | null; maxGuests: number }[];
+  /** haven / signature always; premier only while a branch sells it */
+  rates: Record<"haven" | "signature", ClassRates> & { premier?: ClassRates };
   extraGuest: { standardGuests: number; feePerGuest: number; roomClasses: string[] };
   hourly: { minHours: number; firstCheckin: string; lastCheckin: string; slots: number[] };
   overnight: { window_start: string; window_end: string; max_addon_hours: number; shifts: OvernightShift[] };
   dayuse: { checkin: string; checkout: string };
   bookingWindow: { today: string; maxAdvanceDays: number; maxDate: string; minLeadMinutes: number };
-  publicPromotions: { id: string; name: string; discountType: "percentage" | "fixed_amount"; discountValue: number; description: string | null }[];
+  /** RP-2: each selling room's own list price (room price while room pricing is on, else its class price); absent on an older Core */
+  roomRates?: Record<string, ClassRates>;
+  /** RP-2: true = Core prices every room by its own list price */
+  roomPricing?: { enabled: boolean };
+  /** RP-6: true = Core discounts only the nights a promotion covers (multi-night day stays); absent = first night decides */
+  promoNightly?: { enabled: boolean };
+  publicPromotions: PublicPromotion[];
+}
+
+/** Public promotion as the storefront shows it (no code). Core applies it at quote time; these fields only describe it. */
+export interface PublicPromotion {
+  id: string;
+  name: string;
+  discountType: "percentage" | "fixed_amount";
+  discountValue: number;
+  description: string | null;
+  maxDiscountAmount?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  applicableRoomClasses?: RoomClass[];
+  /** RP-2: only these rooms; empty / absent = every room of applicableRoomClasses */
+  applicableRoomIds?: string[];
+  applicableBookingTypes?: string[];
+  /** 0 = Sunday … 6 = Saturday (VN business day) */
+  applicableDaysOfWeek?: number[];
+  /** RP-6 (terms shown to guests; absent on an older Core) */
+  minNights?: number;
+  blackoutDates?: string[];
+  minOrderAmount?: number;
+  isStackableWithHoliday?: boolean;
+  bookingWindowStart?: string | null;
+  bookingWindowEnd?: string | null;
 }
 
 export interface AddonOption {
@@ -30,10 +76,10 @@ export interface AddonOption {
 }
 
 export interface SearchRoom {
-  room: { id: string; roomNumber: string; name: string; roomClass: "haven" | "signature"; maxGuests: number; areaSqm: number | null; floor: number };
+  room: { id: string; propertyId?: string; roomNumber: string; name: string; roomClass: RoomClass; maxGuests: number; areaSqm: number | null; floor: number };
   available: boolean;
   reasons: { code: string; message: string }[];
-  price: { basePrice: number; subtotal: number; extraGuestFee: number; extraFee: number; holidaySurcharge: number; total?: number; promotion?: { name: string; discount: number } | null; lines: { code: string; label: string; amount: number }[] } | null;
+  price: { basePrice: number; subtotal: number; extraGuestFee: number; extraFee: number; holidaySurcharge: number; total?: number; promotion?: { name: string; discount: number; appliedNights?: number | null; totalNights?: number | null } | null; lines: { code: string; label: string; amount: number }[] } | null;
   overnightAddons?: { shift: string; maxEarlyAllowedByRule: number; maxLateAllowedByRule: number; surchargePerHour: number; earlyCheckinOptions: AddonOption[]; lateCheckoutOptions: AddonOption[] } | null;
 }
 

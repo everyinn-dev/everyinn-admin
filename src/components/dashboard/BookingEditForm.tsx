@@ -18,6 +18,7 @@ import { Spinner } from "../ui/Spinner";
 import { editSettlement, type EditQuote, type PricingMode } from "@/lib/editPricing";
 import { MoneyMoveField, initialMove, moveAmount, type MoneyMove } from "../bookings/shared/MoneyMoveField";
 import { useToast } from "../ui/Toast";
+import { classLabel, classMeta } from "@/lib/roomClasses";
 
 interface BookingEditFormProps {
   bookingId: string;
@@ -284,6 +285,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
       const raw = calculatePrice({
         bookingType,
         roomClass: selectedRoom.room_class,
+        roomId: selectedRoom.id, // RP-3: per-room list price when Core prices by room
         checkinAt: calculatedCheckinAt,
         checkoutAt: calculatedCheckoutAt,
         earlyCheckinHours: 0,
@@ -571,7 +573,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
         >
           {rooms.map((r) => (
             <option key={r.id} value={r.id} disabled={!!lockedRooms[r.id] && r.id !== roomId} title={lockedRooms[r.id]?.text}>
-              {r.name} — {r.room_class === "haven" ? "Haven (Ban công)" : "Signature (Bồn tắm)"} (Tầng {r.floor})
+              {r.name} — {classLabel(r.room_class)} ({classMeta(r.room_class).hint}) (Tầng {r.floor})
               {lockedRooms[r.id] ? ` — 🔒 ${lockedRooms[r.id]!.label}` : ""}
             </option>
           ))}

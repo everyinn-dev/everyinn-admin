@@ -15,7 +15,7 @@ export async function GET() {
     const propertyId = catalog.property?.id ?? "every-inn";
     const rooms = catalog.rooms.filter((r) => r.isActive).map((r) => toLegacyRoom(r, propertyId));
 
-    return NextResponse.json({ rooms }, { headers: { "Cache-Control": "private, max-age=60" } });
+    return NextResponse.json({ rooms }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Get rooms error:", error);
     return coreErrorResponse(error);

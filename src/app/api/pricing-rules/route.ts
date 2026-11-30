@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, coreErrorResponse } from "@/lib/cores";
-import { toLegacyPricingRule, type CoreCatalog } from "@/lib/coreMappers";
+import { toLegacyPricingRule, toLegacyRoomPricingRules, type CoreCatalog } from "@/lib/coreMappers";
 import type { PricingRule } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +18,11 @@ export async function GET() {
     const pricingRules = rawRules
       .filter((r) => r.isActive)
       .map((r, i) => toLegacyPricingRule(r, propertyId, i))
-      .filter((r): r is PricingRule => r !== null);
+      .filter((r): r is PricingRule => r !== null)
+      // RP-3: + one rule per room with its own list price, only while Core prices by room
+      .concat(toLegacyRoomPricingRules(catalog, propertyId));
 
-    return NextResponse.json({ pricingRules }, { headers: { "Cache-Control": "private, max-age=60" } });
+    return NextResponse.json({ pricingRules }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Get pricing rules error:", error);
     return coreErrorResponse(error);

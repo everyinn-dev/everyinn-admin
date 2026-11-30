@@ -93,7 +93,7 @@ export const BookingWizard: React.FC<BookingWizardProps> = ({
         name: activeHold.roomName || activeHold.roomId,
         room_class: activeHold.roomClass,
         floor: 1,
-        max_guests: activeHold.roomClass === "signature" ? 4 : 2,
+        max_guests: activeHold.roomClass === "haven" ? 2 : 4,
         sort_order: 1,
         is_active: 1,
         created_at: "",

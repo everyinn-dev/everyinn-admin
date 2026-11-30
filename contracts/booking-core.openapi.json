@@ -50,7 +50,7 @@
       "Vnd": { "type": "integer" },
       "ChargeLine": {"type": "object", "additionalProperties": false, "required": ["id", "kind", "hours", "fee", "tableFee", "reason", "at", "staffId", "staffName", "voided", "legacy"], "properties": {"id": {"type": "string"}, "kind": {"enum": ["early_checkin", "late_checkout", "extension", "incidental"]}, "hours": {"type": ["integer", "null"]}, "fee": {"$ref": "#/components/schemas/Vnd"}, "tableFee": {"$ref": "#/components/schemas/Vnd"}, "reason": {"$ref": "#/components/schemas/NullableString"}, "at": {"type": "string"}, "staffId": {"type": ["integer", "null"]}, "staffName": {"$ref": "#/components/schemas/NullableString"}, "voided": {"type": ["object", "null"], "additionalProperties": false, "required": ["at", "by", "reason"], "properties": {"at": {"type": "string"}, "by": {"$ref": "#/components/schemas/NullableString"}, "reason": {"type": "string"}}}, "legacy": {"type": "boolean"}}},
       "NullableString": { "type": ["string", "null"] },
-      "RoomClass": { "enum": ["haven", "signature"] },
+      "RoomClass": { "enum": ["haven", "signature", "premier"], "description": "MP-2: premier = Every Inn Cầm Bá Thước (prop-02)" },
       "BookingType": { "enum": ["hourly", "overnight", "dayuse", "custom"] },
       "RatePlanCode": { "enum": ["combo3h", "combo6h", "overnight", "dayroom", "custom"] },
       "BookingStatus": { "enum": ["pending", "confirmed", "cancelled", "no_show"] },
@@ -125,6 +125,7 @@
           "holidayRuleName": { "type": ["string", "null"] },
           "holidaySurchargePercent": { "type": "number" },
           "holidaySurchargeAmount": { "$ref": "#/components/schemas/Vnd" },
+          "basePrice": { "$ref": "#/components/schemas/Vnd", "description": "RP-6: the real list/calendar price of this night (baseRate is the stay average when nights differ)" },
           "holidaySurcharge": { "$ref": "#/components/schemas/Vnd" },
           "extraGuests": { "type": "integer" },
           "extraGuestFee": { "$ref": "#/components/schemas/Vnd" }
@@ -269,6 +270,7 @@
         "additionalProperties": false,
         "required": ["id", "roomNumber", "name", "roomClass", "floor", "areaSqm", "maxGuests", "sortOrder", "isActive", "version"],
         "properties": {
+          "propertyId": { "type": "string", "description": "MP-2: branch (properties.id)" },
           "id": { "type": "string" },
           "roomNumber": { "type": "string" },
           "name": { "type": "string" },
@@ -467,6 +469,35 @@
       },
       "BlockType": { "enum": ["stop_sell", "maintenance", "owner_stay", "deep_cleaning"] },
       "CalendarRatePlan": { "enum": ["combo3h", "overnight", "dayroom"] },
+      "RoomPricingSwitch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabled"],
+        "description": "RP-2: booking_configs 'room_pricing' — true = prices use each room's own list price (room_rates); false = class prices",
+        "properties": { "enabled": { "type": "boolean" } }
+      },
+      "RoomListRates": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "combo3h": { "type": ["integer", "null"] },
+          "overnight": { "type": ["integer", "null"] },
+          "dayroom": { "type": ["integer", "null"] }
+        }
+      },
+      "RoomRate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "propertyId", "roomId", "ratePlanCode", "basePrice", "version"],
+        "properties": {
+          "id": { "type": "string" },
+          "propertyId": { "type": "string" },
+          "roomId": { "type": "string" },
+          "ratePlanCode": { "$ref": "#/components/schemas/RatePlanCode" },
+          "basePrice": { "$ref": "#/components/schemas/Vnd" },
+          "version": { "type": "integer" }
+        }
+      },
       "CalendarRate": {
         "type": "object",
         "additionalProperties": false,
@@ -474,6 +505,7 @@
         "properties": {
           "price": { "type": ["integer", "null"], "description": "Effective base price for the date (override or list)." },
           "listPrice": { "type": ["integer", "null"] },
+          "listSource": { "enum": ["room", "class"], "description": "RP-2: list price of the room itself (room pricing on) or of its class" },
           "override": {
             "oneOf": [
               { "type": "null" },
@@ -493,6 +525,7 @@
           "bookingWindow": { "type": "object", "additionalProperties": false, "required": ["maxAdvanceDays", "maxDate"], "properties": { "maxAdvanceDays": { "type": "integer" }, "maxDate": { "$ref": "#/components/schemas/BusinessDate" } } },
           "ratePlans": { "type": "array", "items": { "$ref": "#/components/schemas/CalendarRatePlan" } },
           "blockTypes": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["code", "label"], "properties": { "code": { "$ref": "#/components/schemas/BlockType" }, "label": { "type": "string" } } } },
+          "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
           "rooms": {
             "type": "array",
             "items": {
@@ -501,9 +534,12 @@
               "required": ["id", "name", "roomNumber", "roomClass", "days"],
               "properties": {
                 "id": { "type": "string" },
+                "propertyId": { "type": "string", "description": "MP-2: branch (properties.id)" },
                 "name": { "type": "string" },
                 "roomNumber": { "type": "string" },
                 "roomClass": { "$ref": "#/components/schemas/RoomClass" },
+                "listRates": { "$ref": "#/components/schemas/RoomListRates", "description": "RP-2: the list price the calendar shows for this room (room price while room pricing is on)" },
+                "classRates": { "$ref": "#/components/schemas/RoomListRates", "description": "RP-2: the class list price, for comparison" },
                 "days": {
                   "type": "array",
                   "items": {
@@ -534,6 +570,7 @@
         "required": ["roomClass", "fromDate", "toDate"],
         "properties": {
           "roomClass": { "$ref": "#/components/schemas/RoomClass" },
+          "propertyId": { "type": "string", "description": "MP-2: branch. Derived from roomId, or (class-wide) from the only branch selling roomClass; 422 PROPERTY_REQUIRED when ambiguous." },
           "roomId": { "type": ["string", "null"], "description": "null = every room of roomClass; a room override wins over the class one." },
           "ratePlanCodes": { "type": "array", "items": { "$ref": "#/components/schemas/CalendarRatePlan" } },
           "ratePlanCode": { "$ref": "#/components/schemas/CalendarRatePlan" },
@@ -665,6 +702,7 @@
           "maxDiscountAmount": { "type": ["integer", "null"] },
           "minOrderAmount": { "type": "integer", "minimum": 0 },
           "applicableRoomClasses": { "type": "array", "items": { "$ref": "#/components/schemas/RoomClass" } },
+          "applicableRoomIds": { "type": "array", "items": { "type": "string" }, "description": "RP-2: only these rooms; empty = every room of applicableRoomClasses" },
           "applicableBookingTypes": { "type": "array", "items": { "$ref": "#/components/schemas/BookingType" } },
           "applicableRatePlanCodes": { "type": "array", "items": { "$ref": "#/components/schemas/RatePlanCode" } },
           "applicableLoyaltyTiers": { "type": "array", "items": { "$ref": "#/components/schemas/Tier" } },
@@ -766,7 +804,33 @@
               "checkinInstruction": { "$ref": "#/components/schemas/NullableString" }
             }
           },
+          "properties": {
+            "type": "array",
+            "description": "MP-2: every ACTIVE branch, same shape as `property` (which stays the first branch, prop-01, for older clients).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "address", "timezone", "currency", "hotline", "bank", "checkinInstruction"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "address": { "type": "string" },
+                "timezone": { "const": "Asia/Ho_Chi_Minh" },
+                "currency": { "const": "VND" },
+                "hotline": { "$ref": "#/components/schemas/NullableString" },
+                "bank": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["bankId", "account", "holderName"],
+                  "properties": { "bankId": { "$ref": "#/components/schemas/NullableString" }, "account": { "$ref": "#/components/schemas/NullableString" }, "holderName": { "$ref": "#/components/schemas/NullableString" } }
+                },
+                "checkinInstruction": { "$ref": "#/components/schemas/NullableString" }
+              }
+            }
+          },
           "rooms": { "type": "array", "items": { "$ref": "#/components/schemas/Room" } },
+          "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
+          "roomRates": { "type": "array", "description": "RP-2: active per-room list prices (used for pricing only while roomPricing.enabled)", "items": { "$ref": "#/components/schemas/RoomRate" } },
           "rateRules": {
             "type": "array",
             "items": {
@@ -775,6 +839,7 @@
               "required": ["id", "roomClass", "ratePlanCode", "basePrice", "extraHourFee", "isActive", "version", "updatedAt"],
               "properties": {
                 "id": { "type": "string" },
+                "propertyId": { "type": "string", "description": "MP-2: branch (properties.id)" },
                 "roomClass": { "$ref": "#/components/schemas/RoomClass" },
                 "ratePlanCode": { "$ref": "#/components/schemas/RatePlanCode" },
                 "basePrice": { "$ref": "#/components/schemas/Vnd" },
@@ -842,7 +907,9 @@
                   "eligible": { "type": "boolean" },
                   "reasonCode": { "$ref": "#/components/schemas/NullableString" },
                   "reason": { "$ref": "#/components/schemas/NullableString" },
-                  "discount": { "$ref": "#/components/schemas/Vnd" }
+                  "discount": { "$ref": "#/components/schemas/Vnd" },
+                  "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6 (promo_nightly): nights the discount covers; absent = the whole stay" },
+                  "totalNights": { "type": "integer", "minimum": 1 }
                 }
               },
               "totalBeforeLoyalty": { "$ref": "#/components/schemas/Vnd" },
@@ -943,7 +1010,7 @@
                       "type": ["object", "null"],
                       "additionalProperties": false,
                       "required": ["id", "code", "name", "discount"],
-                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" } }
+                      "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" }, "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6: nights the discount covers; absent = the whole stay" }, "totalNights": { "type": "integer", "minimum": 1 } }
                     },
                     "total": { "description": "Only with applyPublicPromotions: subtotal − public promotion discount.", "$ref": "#/components/schemas/Vnd" }
                   }
@@ -1070,6 +1137,7 @@
         "additionalProperties": false,
         "required": ["id", "roomNumber", "name", "roomClass", "floor", "areaSqm", "maxGuests", "sortOrder", "isActive", "version", "bookings", "blocks", "holds"],
         "properties": {
+          "propertyId": { "type": "string", "description": "MP-2: branch (properties.id)" },
           "id": { "type": "string" },
           "roomNumber": { "type": "string" },
           "name": { "type": "string" },
@@ -1124,6 +1192,7 @@
         "additionalProperties": false,
         "required": ["refId", "kind", "roomId", "roomName", "roomNumber", "roomClass", "guestName", "bookingType", "checkoutAt", "turnoverStartAt", "turnoverEndAt", "lateCheckoutHours", "note", "closingNote", "nextCheckin", "urgent"],
         "properties": {
+          "propertyId": { "type": ["string", "null"], "description": "MP-2: branch (properties.id)" },
           "refId": { "type": "string" },
           "kind": { "enum": ["booking_checkout", "owner_stay"] },
           "roomId": { "type": "string" },
@@ -1147,6 +1216,7 @@
         "additionalProperties": false,
         "required": ["id", "roomId", "roomName", "roomNumber", "roomClass", "guestName", "phone", "instagram", "facebook", "zalo", "numGuests", "bookingType", "ratePlanCode", "checkinAt", "checkoutAt", "turnoverStartAt", "turnoverEndAt", "earlyCheckinHours", "lateCheckoutHours", "totalPrice", "remainingAmount", "isDeposit", "depositStatus", "channel", "status", "loyaltySyncStatus", "loyaltyTier", "loyaltyStep", "closingNote", "note", "nextCheckin", "createdAt", "createdBy", "updatedAt", "version"],
         "properties": {
+          "propertyId": { "type": "string", "description": "MP-2: branch (properties.id)" },
           "id": { "type": "string" },
           "roomId": { "type": "string" },
           "roomName": { "$ref": "#/components/schemas/NullableString" },
@@ -1291,9 +1361,17 @@
         "properties": {
           "catalogVersion": { "type": "integer" },
           "property": { "type": ["object", "null"] },
+          "properties": {
+            "type": "array",
+            "description": "MP-2: every active branch { id, name, address, hotline }; rooms[].propertyId points here.",
+            "items": { "type": "object", "required": ["id", "name", "address"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "address": { "type": "string" }, "hotline": { "type": ["string", "null"] } } }
+          },
           "bank": { "type": ["object", "null"] },
           "rooms": { "type": "array", "items": { "type": "object" } },
           "rates": { "type": "object" },
+          "roomRates": { "type": "object", "description": "RP-2: per selling room id { combo3h, overnight, dayroom, extraHourFee } — the room's own list price while room pricing is on, else its class price", "additionalProperties": { "type": "object" } },
+          "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
+          "promoNightly": { "$ref": "#/components/schemas/RoomPricingSwitch", "description": "RP-6: true = promotions discount only the nights they cover" },
           "extraGuest": { "type": "object" },
           "hourly": { "type": "object" },
           "overnight": { "$ref": "#/components/schemas/OvernightShiftsConfig" },
@@ -1524,6 +1602,7 @@
                   "promotionCode": { "type": "string" },
                   "rawSubtotal": { "type": "integer", "minimum": 0 },
                   "roomClass": { "$ref": "#/components/schemas/RoomClass" },
+                  "roomId": { "type": "string", "description": "RP-2: needed for room-limited promotions" },
                   "bookingType": { "$ref": "#/components/schemas/BookingType" },
                   "ratePlanCode": { "$ref": "#/components/schemas/RatePlanCode" },
                   "checkinAt": { "$ref": "#/components/schemas/Instant" },
@@ -1621,6 +1700,7 @@
                   "numGuests": { "type": "integer" },
                   "customPrice": { "type": "integer" },
                   "roomClass": { "$ref": "#/components/schemas/RoomClass" },
+                  "propertyId": { "type": "string", "description": "MP-2: only this branch; absent = every active branch (group results by room.propertyId)" },
                   "applyPublicPromotions": { "type": "boolean", "description": "AI-8: add price.promotion + price.total with the best eligible public promotion (tier-restricted ones are skipped — no phone here)." },
                   "includeAddons": { "type": "boolean", "description": "LSB-1: overnight add-on buttons per room" },
                   "includeShiftSummary": { "type": "boolean", "description": "LSB-1: free rooms per overnight shift" },
@@ -1839,6 +1919,7 @@
         "x-callers": ["admin-bff", "agent-core"],
         "summary": "Legacy filters + paging (pageSize ≤ 50), deterministic order, ETag on the bookings domain version.",
         "parameters": [
+          { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } },
           { "name": "roomId", "in": "query", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "description": "live = pending + confirmed; closed = cancelled + no_show", "schema": { "enum": ["all", "live", "closed", "pending", "confirmed", "cancelled", "no_show"] } },
           { "name": "depositStatus", "in": "query", "schema": { "enum": ["all", "none", "deposit_paid", "fully_paid"] } },
@@ -2437,7 +2518,8 @@
         "x-callers": ["admin-bff"],
         "parameters": [
           { "name": "date", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } },
-          { "name": "month", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" } }
+          { "name": "month", "in": "query", "schema": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" } },
+          { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } }
         ],
         "responses": {
           "200": { "description": "Rooms with live bookings and active blocks", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Gantt" } } } },
@@ -2450,7 +2532,7 @@
       "get": {
         "operationId": "dailyRoster",
         "x-callers": ["admin-bff", "agent-core"],
-        "parameters": [{ "name": "date", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } }],
+        "parameters": [{ "name": "date", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } }, { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } }],
         "responses": {
           "200": { "description": "Check-ins / check-outs of the business date", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Roster" } } } },
           "304": { "$ref": "#/components/responses/NotModified" },
@@ -2495,6 +2577,7 @@
                         "required": ["roomId", "roomNumber", "roomClass", "floor", "values", "total", "cells", "totals"],
                         "properties": {
                           "roomId": { "type": "string" },
+                          "propertyId": { "type": ["string", "null"], "description": "MP-2: branch; null = room missing from the catalog" },
                           "roomNumber": { "type": "string" },
                           "roomClass": { "type": "string" },
                           "floor": { "type": "integer" },
@@ -2559,6 +2642,7 @@
         "operationId": "listBlocks",
         "x-callers": ["admin-bff"],
         "parameters": [
+          { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } },
           { "name": "roomId", "in": "query", "schema": { "type": "string" } },
           { "name": "status", "in": "query", "schema": { "enum": ["active", "released", "all"] } },
           { "name": "from", "in": "query", "schema": { "$ref": "#/components/schemas/Instant" } },
@@ -2621,6 +2705,7 @@
                 "required": ["roomIds", "blockType", "blockedFrom", "blockedTo"],
                 "properties": {
                   "roomIds": { "type": "array", "items": { "type": "string" } },
+                  "propertyId": { "type": "string", "description": "MP-2: with roomIds [\"*\"], only the rooms of this branch" },
                   "blockType": { "$ref": "#/components/schemas/BlockType" },
                   "blockedFrom": { "$ref": "#/components/schemas/Instant" },
                   "blockedTo": { "$ref": "#/components/schemas/Instant" },
@@ -2645,6 +2730,7 @@
         "x-callers": ["admin-bff"],
         "summary": "LSB-6: room × date grid (≤ 62 days): effective base price per plan (override scope), closures, bookings / holds, occupancy %. Weak ETag over bookings + catalog versions.",
         "parameters": [
+          { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } },
           { "name": "from", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/BusinessDate" } },
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/BusinessDate" } },
           { "name": "If-None-Match", "in": "header", "required": false, "schema": { "type": "string" } }
@@ -2661,6 +2747,7 @@
         "operationId": "listRateOverrides",
         "x-callers": ["admin-bff"],
         "parameters": [
+          { "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } },
           { "name": "from", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/BusinessDate" } },
           { "name": "to", "in": "query", "required": true, "schema": { "$ref": "#/components/schemas/BusinessDate" } }
         ],
@@ -2693,6 +2780,53 @@
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RateOverrideScope" } } } },
         "responses": {
           "200": { "description": "Summary", "content": { "application/json": { "schema": { "type": "object", "required": ["cleared"], "properties": { "cleared": { "type": "integer" } } } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/room-rates": {
+      "put": {
+        "operationId": "setRoomRates",
+        "x-callers": ["admin-bff"],
+        "x-required-role": "manager",
+        "summary": "RP-2: list price per room. roomIds (≤ 30) or a whole class of one branch (roomClass [+ propertyId]); only changed prices are written (UPDATE or INSERT in one batch), audited ROOM_RATE_SET, bumps catalog. Used by pricing only while roomPricing.enabled; calendar date prices still win; existing bookings never change.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["rates"],
+                "properties": {
+                  "roomIds": { "type": "array", "maxItems": 30, "items": { "type": "string" } },
+                  "roomClass": { "$ref": "#/components/schemas/RoomClass" },
+                  "propertyId": { "type": "string" },
+                  "rates": { "$ref": "#/components/schemas/RoomListRates" },
+                  "note": { "type": "string", "maxLength": 300 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What changed and the resulting list prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["updated", "changes", "roomPricing", "rooms"],
+                  "properties": {
+                    "updated": { "type": "integer" },
+                    "changes": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["roomId", "ratePlanCode", "before", "after"], "properties": { "roomId": { "type": "string" }, "ratePlanCode": { "$ref": "#/components/schemas/CalendarRatePlan" }, "before": { "type": ["integer", "null"] }, "after": { "type": "integer" } } } },
+                    "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
+                    "rooms": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["roomId", "rates"], "properties": { "roomId": { "type": "string" }, "rates": { "$ref": "#/components/schemas/RoomListRates" } } } }
+                  }
+                }
+              }
+            }
+          },
           "default": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -2791,6 +2925,7 @@
       "get": {
         "operationId": "listSurchargeRules",
         "x-callers": ["admin-bff"],
+        "parameters": [{ "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } }],
         "responses": {
           "200": {
             "description": "Surcharge rules list",

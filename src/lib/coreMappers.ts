@@ -35,6 +35,8 @@ import type { DiscountType, Promotion, PromotionCategory, PromotionBadgeColor } 
 
 export interface CoreRoom {
   id: string;
+  /** MP-2: branch (Booking Core properties.id) */
+  propertyId?: string;
   roomNumber: string;
   name: string;
   roomClass: RoomClass;
@@ -128,6 +130,7 @@ export interface CoreGantt {
 
 export interface CoreRateRule {
   id: string | number;
+  propertyId?: string;
   roomClass: RoomClass;
   ratePlanCode: "combo3h" | "combo6h" | "overnight" | "dayroom" | "custom" | string;
   bookingType?: Exclude<BookingType, "custom">;
@@ -173,6 +176,16 @@ export interface CoreSurchargeRuleEnvelope {
   surchargeRule: CoreSurchargeRuleDto;
 }
 
+/** RP-3: Booking Core RoomRate — one room's own list price for one rate plan. */
+export interface CoreRoomRate {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  ratePlanCode: string;
+  basePrice: number;
+  version: number;
+}
+
 export interface CoreCatalog {
   catalogVersion: number | string;
   property?: { id: string; name: string; address: string } | null;
@@ -180,6 +193,10 @@ export interface CoreCatalog {
   rateRules?: CoreRateRule[];
   pricingRules?: CoreRateRule[];
   surchargeRules?: CoreSurchargeRuleDto[];
+  /** RP-3: Booking Core booking_configs.room_pricing (absent on an older Core = off) */
+  roomPricing?: { enabled: boolean };
+  /** RP-3: active per-room list prices (priced only while roomPricing.enabled) */
+  roomRates?: CoreRoomRate[];
   bookingRules: BookingRulesConfig & { max_stay_hours?: number; require_social_account?: boolean; version?: number };
   hourlyCheckinSlots: { slots: number[]; version?: number; minHour?: number; maxHour?: number };
   inventoryPolicy: { slotMinutes?: number; turnoverMinutes?: number; turnoverBufferMinutes?: number; conflictRule?: string; timezone?: string };
@@ -250,7 +267,7 @@ const nz = <T>(v: T | null | undefined): T | undefined => (v === null || v === u
 export function toLegacyRoom(r: CoreRoom, propertyId = "every-inn"): Room {
   return {
     id: r.id,
-    property_id: propertyId,
+    property_id: r.propertyId ?? propertyId,
     room_number: r.roomNumber || r.name,
     name: r.name,
     room_class: r.roomClass,
@@ -271,7 +288,7 @@ export function toLegacyPricingRule(r: CoreRateRule, propertyId = "every-inn", i
   if (r.ratePlanCode === "custom") return null;
   return {
     id: typeof r.id === "number" ? r.id : index + 1,
-    property_id: propertyId,
+    property_id: r.propertyId ?? propertyId,
     room_class: r.roomClass,
     booking_type: (r.bookingType || r.ratePlanCode) as any,
     base_duration_hours: r.baseDurationHours,
@@ -281,6 +298,29 @@ export function toLegacyPricingRule(r: CoreRateRule, propertyId = "every-inn", i
     created_at: r.updatedAt,
     notes: r.notes,
   };
+}
+
+/**
+ * RP-3: per-room pricing rules for the booking-form estimate. Only while Core prices by room
+ * (`catalog.roomPricing.enabled`): each room rate becomes a clone of its class rule (same plan, same branch) with
+ * `room_id` set and the room's own `base_price`. Ids are offset so they never collide with the class rules.
+ */
+export function toLegacyRoomPricingRules(catalog: CoreCatalog, propertyId = "every-inn"): PricingRule[] {
+  if (!catalog.roomPricing?.enabled) return [];
+  const classRules = (catalog.rateRules || catalog.pricingRules || []).filter((r) => r.isActive);
+  const rooms = new Map(catalog.rooms.map((r) => [r.id, r]));
+  const out: PricingRule[] = [];
+  for (const rate of catalog.roomRates ?? []) {
+    const room = rooms.get(rate.roomId);
+    if (!room) continue;
+    const classRule = classRules.find(
+      (r) => r.roomClass === room.roomClass && r.ratePlanCode === rate.ratePlanCode && (!r.propertyId || r.propertyId === rate.propertyId)
+    );
+    const legacy = classRule ? toLegacyPricingRule(classRule, propertyId) : null;
+    if (!legacy) continue;
+    out.push({ ...legacy, id: 100_000 + out.length + 1, room_id: room.id, base_price: rate.basePrice });
+  }
+  return out;
 }
 
 export function toLegacySurchargeRule(s: CoreSurchargeRuleDto): SurchargeRule {
@@ -296,7 +336,7 @@ export function toLegacySurchargeRule(s: CoreSurchargeRuleDto): SurchargeRule {
     start_date: s.startDate,
     end_date: s.endDate,
     applicable_days_of_week: s.applicableDaysOfWeek || [0, 1, 2, 3, 4, 5, 6],
-    applicable_room_classes: s.applicableRoomClasses || ["haven", "signature"],
+    applicable_room_classes: s.applicableRoomClasses || ["haven", "signature", "premier"],
     applicable_booking_types: s.applicableBookingTypes || ["hourly", "overnight", "dayuse", "custom"],
     priority: s.priority ?? 0,
     is_active: s.isActive ? 1 : 0,
@@ -400,6 +440,7 @@ export function toLegacyRoomBlock(b: CoreBlock) {
 export function toGanttRoom(r: CoreGantt["rooms"][number], includeDetail: boolean): GanttRoomData {
   return {
     id: r.id,
+    propertyId: r.propertyId,
     roomNumber: r.roomNumber,
     name: r.name,
     roomClass: r.roomClass,
@@ -934,6 +975,8 @@ export interface CorePromotionDto {
   maxDiscountAmount: number | null;
   minOrderAmount: number;
   applicableRoomClasses: RoomClass[];
+  /** RP-3: only these rooms; empty = every room of applicableRoomClasses */
+  applicableRoomIds?: string[];
   applicableBookingTypes: BookingType[];
   applicableRatePlanCodes?: string[];
   applicableLoyaltyTiers?: string[];
@@ -979,6 +1022,16 @@ export interface CoreCategoryEnvelope {
   category: CoreCategoryDto;
 }
 
+/**
+ * RP-3: legacy `applicable_room_ids` / Core `applicableRoomIds` from a BFF body → Core value. An explicit [] is kept
+ * (it clears the room limit); undefined means "not sent" so PATCH leaves Core's value alone.
+ */
+export function applicableRoomIdsFromBody(body: Record<string, unknown>): string[] | undefined {
+  const raw = body.applicable_room_ids ?? body.applicableRoomIds;
+  if (!Array.isArray(raw)) return undefined;
+  return [...new Set(raw.filter((id): id is string => typeof id === "string" && id.length > 0))];
+}
+
 export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: number } {
   return {
     id: p.id,
@@ -995,6 +1048,7 @@ export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: n
     max_discount_amount: p.maxDiscountAmount ?? undefined,
     min_order_amount: p.minOrderAmount,
     applicable_room_classes: p.applicableRoomClasses,
+    applicable_room_ids: p.applicableRoomIds ?? [],
     applicable_booking_types: p.applicableBookingTypes,
     applicable_loyalty_tiers: (p.applicableLoyaltyTiers || []).map((t) => (t === "not_member" ? "new" : t)) as LoyaltyTier[],
     applicable_days_of_week: p.applicableDaysOfWeek ?? [0, 1, 2, 3, 4, 5, 6],

@@ -4,6 +4,7 @@ import React from "react";
 import { Room } from "@/types";
 import { getRoomTheme } from "@/lib/roomColors";
 import type { RoomLockHint } from "@/lib/useRoomLocks";
+import { branchLabel, classLabel, classMeta } from "@/lib/roomClasses";
 
 interface RoomSelectorCardsProps {
   rooms: Room[];
@@ -21,8 +22,10 @@ export const RoomSelectorCards: React.FC<RoomSelectorCardsProps> = ({
 }) => {
   const havenRooms = rooms.filter((r) => r.room_class === "haven");
   const signatureRooms = rooms.filter((r) => r.room_class === "signature");
+  // MP-3: Premier = Every Inn Cầm Bá Thước (prop-02)
+  const premierRooms = rooms.filter((r) => r.room_class === "premier");
   // Any other rooms if present
-  const otherRooms = rooms.filter((r) => r.room_class !== "haven" && r.room_class !== "signature");
+  const otherRooms = rooms.filter((r) => r.room_class !== "haven" && r.room_class !== "signature" && r.room_class !== "premier");
 
   const renderRoomCard = (room: Room, index: number) => {
     const isSelected = room.id === selectedRoomId;
@@ -74,7 +77,7 @@ export const RoomSelectorCards: React.FC<RoomSelectorCardsProps> = ({
           <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1.5">
             <span>Tầng {room.floor}</span>
             <span>•</span>
-            <span className="capitalize">{room.room_class}</span>
+            <span>{classLabel(room.room_class)}</span>
           </div>
         </div>
 
@@ -91,7 +94,7 @@ export const RoomSelectorCards: React.FC<RoomSelectorCardsProps> = ({
             <span>Max {room.max_guests}</span>
           </span>
           <span className="text-[10px] text-slate-500 font-mono">
-            {room.room_class === "signature" ? "28m²" : "22m²"}
+            {room.area_sqm ? `${room.area_sqm}m²` : room.room_class === "signature" ? "28m²" : room.room_class === "haven" ? "22m²" : ""}
           </span>
         </div>
       </button>
@@ -147,12 +150,28 @@ export const RoomSelectorCards: React.FC<RoomSelectorCardsProps> = ({
         </div>
       )}
 
+      {/* Premier Group (MP-3, chi nhánh Cầm Bá Thước) */}
+      {premierRooms.length > 0 && (
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <span className={`w-2 h-2 rounded-full ${classMeta("premier").dot}`} />
+              <span>Hạng Premier ({premierRooms.length} phòng) · {branchLabel("prop-02")}</span>
+            </span>
+            <span className="text-[10.5px] text-slate-500">Studio 35–40m² · Bếp riêng · Máy chiếu 100&quot;</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {premierRooms.map((room, idx) => renderRoomCard(room, havenRooms.length + signatureRooms.length + idx))}
+          </div>
+        </div>
+      )}
+
       {/* Other Group (if any) */}
       {otherRooms.length > 0 && (
         <div className="space-y-2 pt-1">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             {otherRooms.map((room, idx) =>
-              renderRoomCard(room, havenRooms.length + signatureRooms.length + idx)
+              renderRoomCard(room, havenRooms.length + signatureRooms.length + premierRooms.length + idx)
             )}
           </div>
         </div>

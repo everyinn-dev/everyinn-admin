@@ -9,7 +9,7 @@ export interface RoomDisplayMeta {
   id: string;
   number: string;
   label: string;
-  roomClass: "haven" | "signature";
+  roomClass: "haven" | "signature" | "premier";
 }
 
 export const ROOM_CATALOG: readonly RoomDisplayMeta[] = [
@@ -21,7 +21,28 @@ export const ROOM_CATALOG: readonly RoomDisplayMeta[] = [
   { id: "sig-302", number: "302", label: "Signature 302", roomClass: "signature" },
 ];
 
-export const ROOM_BY_ID: ReadonlyMap<string, RoomDisplayMeta> = new Map(ROOM_CATALOG.map((r) => [r.id, r]));
+/**
+ * MP-3: Premier rooms of Every Inn Cầm Bá Thước (prop-02). Labels only: their lockbox rows appear once agent-core
+ * lists them (it lists the rooms of ACTIVE branches only), so nothing shows before the branch goes live.
+ */
+export const PREMIER_ROOMS: readonly RoomDisplayMeta[] = [
+  { id: "premier-pre00", number: "S00", label: "Premier S00", roomClass: "premier" },
+  { id: "premier-pre01", number: "S01", label: "Premier S01", roomClass: "premier" },
+  { id: "premier-pre02", number: "S02", label: "Premier S02", roomClass: "premier" },
+  { id: "premier-pre03", number: "S03", label: "Premier S03", roomClass: "premier" },
+];
+
+export const ROOM_BY_ID: ReadonlyMap<string, RoomDisplayMeta> = new Map([...ROOM_CATALOG, ...PREMIER_ROOMS].map((r) => [r.id, r]));
+
+/** Lockbox rows: the fixed prop-01 rooms + every other room agent-core reports (e.g. Premier after go-live). */
+export function lockboxRooms(lockboxes: readonly { roomId: string; roomNumber?: string | null }[]): RoomDisplayMeta[] {
+  const out = [...ROOM_CATALOG];
+  for (const l of lockboxes) {
+    if (out.some((r) => r.id === l.roomId)) continue;
+    out.push(ROOM_BY_ID.get(l.roomId) ?? { id: l.roomId, number: l.roomNumber || l.roomId, label: l.roomNumber || l.roomId, roomClass: "premier" });
+  }
+  return out;
+}
 
 export function normalizeDoorCode(raw: string): string | null {
   const cleaned = raw.replace(/\s+/g, "");

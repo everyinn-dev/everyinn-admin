@@ -48,7 +48,10 @@ export async function POST(req: Request) {
       startDate: body.start_date || body.startDate || null,
       endDate: body.end_date || body.endDate || null,
       applicableDaysOfWeek: body.applicable_days_of_week || body.applicableDaysOfWeek || [0, 1, 2, 3, 4, 5, 6],
-      applicableRoomClasses: body.applicable_room_classes || body.applicableRoomClasses || ["haven", "signature"],
+      // MP-3: a surcharge belongs to one branch (Core default prop-01); its default classes are that branch's classes
+      ...(typeof (body.property_id ?? body.propertyId) === "string" && (body.property_id ?? body.propertyId) ? { propertyId: body.property_id ?? body.propertyId } : {}),
+      applicableRoomClasses:
+        body.applicable_room_classes || body.applicableRoomClasses || ((body.property_id ?? body.propertyId) === "prop-02" ? ["premier"] : ["haven", "signature"]),
       applicableBookingTypes: body.applicable_booking_types || body.applicableBookingTypes || ["hourly", "overnight", "dayuse", "custom"],
       priority: Number(body.priority ?? 10),
       isActive: body.is_active !== undefined ? Boolean(body.is_active) : Boolean(body.isActive ?? true),

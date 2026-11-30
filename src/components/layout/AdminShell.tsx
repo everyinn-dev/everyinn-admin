@@ -89,7 +89,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
 
         // Silently verify in background to ensure JWT cookie is still valid (throttled to 15 mins)
         const now = Date.now();
-        const missingFeatureFlag = typeof cached.aiNavEnabled !== "boolean";
+        const missingFeatureFlag = typeof cached.aiNavEnabled !== "boolean" || typeof cached.roomPricingEnabled !== "boolean"; // RP-3: refresh caches from before the flag
         if (missingFeatureFlag || now - lastAuthVerifiedMs >= AUTH_VERIFY_COOLDOWN_MS) {
           lastAuthVerifiedMs = now;
           fetch("/api/auth/me")
@@ -106,6 +106,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
                     role: data.staff.role,
                     expiresAt: data.staff.expiresAt || (Date.now() + 86400 * 1000),
                     aiNavEnabled: Boolean(data.features?.aiNavEnabled ?? data.staff.aiNavEnabled),
+                    roomPricingEnabled: Boolean(data.features?.roomPricingEnabled ?? data.staff.roomPricingEnabled), // RP-3
                   };
                   setStaff(refreshedStaff);
                   setCachedStaffIdentity(refreshedStaff);
@@ -134,6 +135,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
             role: data.staff.role,
             expiresAt: data.staff.expiresAt || (Date.now() + 86400 * 1000),
             aiNavEnabled: Boolean(data.features?.aiNavEnabled ?? data.staff.aiNavEnabled),
+            roomPricingEnabled: Boolean(data.features?.roomPricingEnabled ?? data.staff.roomPricingEnabled), // RP-3
           };
           setStaff(freshStaff);
           setCachedStaffIdentity(freshStaff);

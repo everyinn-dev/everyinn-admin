@@ -4,9 +4,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import { Promotion } from "@/types/promotions";
 import { BookingType, LoyaltyTier, RoomClass } from "@/types";
 import { evaluatePromotion } from "@/lib/promotions";
+import { getCachedRoomsClient } from "@/lib/localCache";
 
 interface PromotionSelectorProps {
   roomClass: RoomClass;
+  /** RP-3: selected room id — promotions limited to other rooms become ineligible */
+  roomId?: string;
   bookingType: BookingType;
   checkinAt: Date;
   checkoutAt?: Date;
@@ -20,6 +23,7 @@ interface PromotionSelectorProps {
 
 export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
   roomClass,
+  roomId,
   bookingType,
   checkinAt,
   checkoutAt,
@@ -64,9 +68,15 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
   // Evaluate promotions in real-time against current booking context (strictly on basePrice!)
   const evaluatedPromotions = useMemo(() => {
     const effectiveBase = basePrice ?? rawSubtotal;
+    // RP-3: room numbers for the "Chỉ áp dụng cho phòng …" reason (only needed when a promotion lists rooms)
+    const roomLabels = promotions.some((p) => p.applicable_room_ids?.length)
+      ? Object.fromEntries((getCachedRoomsClient() ?? []).map((r) => [r.id, r.room_number]))
+      : undefined;
     return promotions.map((p) => {
       const evaluation = evaluatePromotion(p, {
         roomClass,
+        roomId,
+        roomLabels,
         bookingType,
         checkinAt,
         checkoutAt,
@@ -81,9 +91,10 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
         eligible: evaluation.eligible,
         reason: evaluation.reason,
         discountAmount: evaluation.discountAmount,
+        nights: evaluation.coveredNights ? `${evaluation.coveredNights}/${evaluation.totalNights} đêm` : null,
       };
     });
-  }, [promotions, roomClass, bookingType, checkinAt, checkoutAt, basePrice, rawSubtotal, hasHolidaySurcharge, memberTier]);
+  }, [promotions, roomClass, roomId, bookingType, checkinAt, checkoutAt, basePrice, rawSubtotal, hasHolidaySurcharge, memberTier]);
 
   // Recalculate discount if currently selected promotion's discount changes with subtotal
   useEffect(() => {
@@ -186,7 +197,7 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
           </span>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {evaluatedPromotions.map(({ promotion, eligible, reason, discountAmount }) => {
+            {evaluatedPromotions.map(({ promotion, eligible, reason, discountAmount, nights }) => {
               const isSelected = selectedPromotion?.id === promotion.id;
               const isLoyaltyDeal =
                 promotion.applicable_loyalty_tiers &&
@@ -249,6 +260,7 @@ export const PromotionSelector: React.FC<PromotionSelectorProps> = ({
                         <strong className="font-mono">
                           {discountAmount.toLocaleString("vi-VN")} đ
                         </strong>
+                        {nights && <span className="ml-1 font-normal text-emerald-700">(áp dụng {nights})</span>}
                       </span>
                     ) : (
                       <span className="text-rose-600 font-medium text-[10px] line-clamp-1">

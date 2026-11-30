@@ -19,7 +19,7 @@ import {
   formatBookingDoorCodeCopyText,
   normalizeDoorCode,
   ROOM_BY_ID,
-  ROOM_CATALOG,
+  lockboxRooms,
   vnDateRangeToIso,
 } from "@/lib/doorCodeUtils";
 import { getVnToday } from "@/lib/timelineUtils";
@@ -27,6 +27,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import type { GanttBookingItem, GanttDataResponse, GanttRoomData } from "@/types";
+import { classMeta } from "@/lib/roomClasses";
 
 export interface DoorCodesPanelProps {
   isManager: boolean;
@@ -1048,9 +1049,7 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-extrabold border ${
-                            (roomMeta?.roomClass ?? room.roomClass) === "haven"
-                              ? "bg-sky-50 text-sky-800 border-sky-200"
-                              : "bg-purple-50 text-purple-800 border-purple-200"
+                            classMeta(roomMeta?.roomClass ?? room.roomClass).softBadge
                           }`}
                         >
                           P.{room.roomNumber}
@@ -1562,7 +1561,7 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
             </div>
 
             <ul className="divide-y divide-slate-100">
-              {ROOM_CATALOG.map((room) => {
+              {lockboxRooms(lockboxes).map((room) => {
                 const box = lockboxByRoomId.get(room.id);
                 const isEditing = editingRoomId === room.id;
                 return (

@@ -5,6 +5,8 @@ export type BlockType = "stop_sell" | "maintenance" | "owner_stay" | "deep_clean
 export interface CalendarRate {
   price: number | null;
   listPrice: number | null;
+  /** RP-3: whose list price this is — the room's own (room pricing on) or its class's. Absent on an older Core. */
+  listSource?: "room" | "class";
   override: { id: string; scope: "room" | "class"; note: string | null } | null;
 }
 
@@ -23,9 +25,17 @@ export interface CalendarRoom {
   id: string;
   name: string;
   roomNumber: string;
-  roomClass: "haven" | "signature";
+  propertyId?: string;
+  roomClass: "haven" | "signature" | "premier";
+  /** RP-3: list price shown for this room (its own price while room pricing is on) */
+  listRates?: RoomListRates;
+  /** RP-3: the class list price, for comparison */
+  classRates?: RoomListRates;
   days: CalendarDay[];
 }
+
+/** RP-3: Booking Core RoomListRates — integers VND, null = no price for that plan. */
+export type RoomListRates = Partial<Record<CalendarPlan, number | null>>;
 
 export interface CalendarMatrix {
   from: string;
@@ -34,6 +44,8 @@ export interface CalendarMatrix {
   bookingWindow: { maxAdvanceDays: number; maxDate: string };
   ratePlans: CalendarPlan[];
   blockTypes: { code: BlockType; label: string }[];
+  /** RP-3: Booking Core booking_configs.room_pricing (false/absent = class prices) */
+  roomPricing?: { enabled: boolean };
   rooms: CalendarRoom[];
 }
 
@@ -45,7 +57,7 @@ export interface CalendarSelection {
 }
 
 export const PLAN_LABEL: Record<CalendarPlan, string> = { overnight: "Qua đêm", combo3h: "Combo 3h", dayroom: "Theo ngày" };
-export const CLASS_LABEL: Record<CalendarRoom["roomClass"], string> = { haven: "Haven", signature: "Signature" };
+export const CLASS_LABEL: Record<CalendarRoom["roomClass"], string> = { haven: "Haven", signature: "Signature", premier: "Premier" };
 export const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 export const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);

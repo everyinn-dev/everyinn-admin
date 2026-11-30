@@ -10,6 +10,7 @@ import { BusyToggle } from "./BusyToggle";
 import { RouterCheck } from "./RouterCheck";
 import { apiFetch } from "@/lib/apiClient";
 import { getCachedStaffIdentity } from "@/lib/localCache";
+import { classLabel } from "@/lib/roomClasses";
 
 type Tab = "persona" | "offers" | "codes" | "knowledge" | "faq" | "tools";
 const TABS: Array<{ key: Tab; label: string }> = [
@@ -524,7 +525,7 @@ function offerText(p: PromoRow): { off: string; cond: string[] } {
   const off = p.discount_type === "percentage" ? `Giảm ${p.discount_value}%${p.max_discount_amount ? ` (tối đa ${vnd(p.max_discount_amount)})` : ""}` : `Giảm ${vnd(p.discount_value)}`;
   const cond = [
     p.applicable_booking_types?.length ? p.applicable_booking_types.map((t) => TYPE_VI[t] ?? t).join(" / ") : "",
-    p.applicable_room_classes?.length ? p.applicable_room_classes.map((c) => (c === "signature" ? "Signature" : "Haven")).join(" / ") : "",
+    p.applicable_room_classes?.length ? p.applicable_room_classes.map((c) => classLabel(c)).join(" / ") : "",
     p.applicable_days_of_week?.length ? p.applicable_days_of_week.map((d) => DAY_SHORT[d]).join(", ") : "",
     (p.min_nights ?? 1) > 1 ? `từ ${p.min_nights} đêm` : "",
     p.min_order_amount > 0 ? `đơn từ ${vnd(p.min_order_amount)}` : "",

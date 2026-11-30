@@ -15,10 +15,19 @@ interface SurchargeModalProps {
   onSaved: () => void;
 }
 
-const ROOM_CLASS_OPTIONS: { id: RoomClass; label: string }[] = [
-  { id: "haven", label: "Haven (Tối đa 2 khách)" },
-  { id: "signature", label: "Signature (Tối đa 4 khách)" },
+// MP-3: a surcharge belongs to ONE branch (Booking Core scopes it by property); its classes are that branch's classes.
+const BRANCH_OPTIONS: { id: string; label: string; classes: { id: RoomClass; label: string }[] }[] = [
+  {
+    id: "prop-01",
+    label: "Phan Xích Long",
+    classes: [
+      { id: "haven", label: "Haven (Tối đa 2 khách)" },
+      { id: "signature", label: "Signature (Tối đa 4 khách)" },
+    ],
+  },
+  { id: "prop-02", label: "Cầm Bá Thước", classes: [{ id: "premier", label: "Premier (Tối đa 4 khách)" }] },
 ];
+const branchOf = (classes: RoomClass[] | undefined) => (classes?.length && classes.every((c) => c === "premier") ? "prop-02" : "prop-01");
 
 const BOOKING_TYPE_OPTIONS: { id: BookingType; label: string }[] = [
   { id: "hourly", label: "Theo Giờ" },
@@ -56,6 +65,8 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
   const [endDate, setEndDate] = useState("");
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [roomClasses, setRoomClasses] = useState<RoomClass[]>(["haven", "signature"]);
+  const [branch, setBranch] = useState<string>("prop-01");
+  const ROOM_CLASS_OPTIONS = BRANCH_OPTIONS.find((b) => b.id === branch)?.classes ?? BRANCH_OPTIONS[0]!.classes;
   const [bookingTypes, setBookingTypes] = useState<BookingType[]>(["hourly", "overnight", "dayuse", "custom"]);
   const [priority, setPriority] = useState<number | string>(10);
   const [isActive, setIsActive] = useState(true);
@@ -78,6 +89,7 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
       setEndDate(rule.end_date || "");
       setDaysOfWeek(rule.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
       setRoomClasses(rule.applicable_room_classes || ["haven", "signature"]);
+      setBranch(branchOf(rule.applicable_room_classes));
       setBookingTypes(rule.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
       setPriority(rule.priority ?? 10);
       setIsActive(rule.is_active === 1);
@@ -93,6 +105,7 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
       setEndDate("");
       setDaysOfWeek([0, 1, 2, 3, 4, 5, 6]);
       setRoomClasses(["haven", "signature"]);
+      setBranch("prop-01");
       setBookingTypes(["hourly", "overnight", "dayuse", "custom"]);
       setPriority(10);
       setIsActive(true);
@@ -138,6 +151,7 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
         end_date: endDate || null,
         applicable_days_of_week: daysOfWeek,
         applicable_room_classes: roomClasses,
+        ...(rule ? {} : { property_id: branch }),
         applicable_booking_types: bookingTypes,
         priority: Number(priority) || 0,
         is_active: isActive ? 1 : 0,
@@ -214,7 +228,7 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
                 if (v === "extra_guest") {
                   setCalcMode("fixed_amount");
                   setUnitScope("per_guest_night");
-                  setRoomClasses(["signature"]);
+                  setRoomClasses(branch === "prop-02" ? ["premier"] : ["signature"]);
                   setAmount(150000);
                 } else if (v === "holiday") {
                   setCalcMode("percentage");
@@ -347,6 +361,23 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
         {/* Room Classes & Booking Types */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-700 block">Chi nhánh:</label>
+            <select
+              value={branch}
+              disabled={!!rule}
+              onChange={(e) => {
+                const b = e.target.value;
+                setBranch(b);
+                setRoomClasses((BRANCH_OPTIONS.find((x) => x.id === b)?.classes ?? []).map((c) => c.id));
+              }}
+              className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 disabled:bg-slate-100"
+            >
+              {BRANCH_OPTIONS.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
             <label className="text-xs font-bold text-slate-700 block">Hạng phòng áp dụng:</label>
             <div className="flex gap-2">
               {ROOM_CLASS_OPTIONS.map((rc) => {

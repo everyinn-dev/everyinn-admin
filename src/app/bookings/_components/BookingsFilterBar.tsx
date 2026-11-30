@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Room } from "@/types";
+import { classLabel } from "@/lib/roomClasses";
 
 interface StaffOption {
   id: number;
@@ -176,7 +177,7 @@ export const BookingsFilterBar: React.FC<BookingsFilterBarProps> = ({
             <option value="">Tất cả phòng</option>
             {rooms.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name} ({r.room_class === "signature" ? "Signature" : "Haven"})
+                {r.name} ({classLabel(r.room_class)})
               </option>
             ))}
           </select>

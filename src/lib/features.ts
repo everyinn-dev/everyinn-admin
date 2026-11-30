@@ -4,10 +4,13 @@
  */
 export interface AdminFeatureEnv {
   AI_NAV_ENABLED?: string;
+  /** RP-3: per-room list price UI (calendar ✏️ / "Giá niêm yết" drawer, promotion room chips). */
+  ROOM_PRICING_ENABLED?: string;
 }
 
 export interface AdminFeatureFlags {
   aiNavEnabled: boolean;
+  roomPricingEnabled: boolean;
 }
 
 let testFeatureEnv: AdminFeatureEnv | null = null;
@@ -21,24 +24,34 @@ export function parseFeatureFlag(value: string | undefined | null): boolean {
   return typeof value === "string" && value.trim().toLowerCase() === "true";
 }
 
-export async function isAiNavEnabled(): Promise<boolean> {
+async function readFeatureFlag(name: keyof AdminFeatureEnv): Promise<boolean> {
   if (testFeatureEnv) {
-    return parseFeatureFlag(testFeatureEnv.AI_NAV_ENABLED);
+    return parseFeatureFlag(testFeatureEnv[name]);
   }
   try {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
     const { env } = await getCloudflareContext({ async: true });
-    const raw = (env as unknown as Record<string, string | undefined> | undefined)?.AI_NAV_ENABLED;
+    const raw = (env as unknown as Record<string, string | undefined> | undefined)?.[name];
     if (raw !== undefined) return parseFeatureFlag(raw);
   } catch {
     // Non-Cloudflare runtime (Node tests / static build) falls back to process.env
   }
-  return parseFeatureFlag(typeof process !== "undefined" ? process.env?.AI_NAV_ENABLED : undefined);
+  return parseFeatureFlag(typeof process !== "undefined" ? process.env?.[name] : undefined);
+}
+
+export async function isAiNavEnabled(): Promise<boolean> {
+  return readFeatureFlag("AI_NAV_ENABLED");
+}
+
+/** RP-3: UI flag only — prices still follow Booking Core's `room_pricing` switch. */
+export async function isRoomPricingEnabled(): Promise<boolean> {
+  return readFeatureFlag("ROOM_PRICING_ENABLED");
 }
 
 export async function getAdminFeatureFlags(): Promise<AdminFeatureFlags> {
   return {
     aiNavEnabled: await isAiNavEnabled(),
+    roomPricingEnabled: await isRoomPricingEnabled(),
   };
 }
 

@@ -41,7 +41,10 @@
 	// while keeping the routes/APIs intact; `env.dev` keeps "true" so UAT can keep testing AI features.
 	"vars": {
 		"LANDING_BASE_URL": "https://everyinn.vn",
-		"AI_NAV_ENABLED": "false"
+		"AI_NAV_ENABLED": "false",
+		// RP-3: ROOM_PRICING_ENABLED shows the per-room list price UI (calendar ✏️, "Giá niêm yết", promotion rooms).
+		// Prices themselves follow Booking Core's room_pricing switch, not this flag.
+		"ROOM_PRICING_ENABLED": "false"
 	},
 	// Production Service Bindings to the Cores (Phase 1.5, P-3 / S6).
 	"services": [
@@ -60,7 +63,8 @@
 			"preview_urls": false,
 			"vars": {
 				"LANDING_BASE_URL": "https://saigonliving-dev.hi-everyinn.workers.dev",
-				"AI_NAV_ENABLED": "true"
+				"AI_NAV_ENABLED": "true",
+				"ROOM_PRICING_ENABLED": "true"
 			},
 			"assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
 			// Staff-only DB (auth + Admin audit). No booking/member data here.

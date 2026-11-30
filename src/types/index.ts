@@ -1,4 +1,5 @@
-export type RoomClass = "haven" | "signature";
+/** MP-3: premier = Every Inn Cầm Bá Thước (prop-02). Labels / colours: src/lib/roomClasses.ts */
+export type RoomClass = "haven" | "signature" | "premier";
 
 export type BookingType = "hourly" | "overnight" | "dayuse" | "custom";
 
@@ -97,6 +98,8 @@ export interface PricingRule {
   id: number;
   property_id?: string;
   room_class: RoomClass;
+  /** RP-3: set = this room's own list price (Core room pricing on); absent = the class rule */
+  room_id?: string;
   booking_type: "combo3h" | "combo6h" | "overnight" | "dayroom" | Exclude<BookingType, "custom">;
   base_duration_hours?: number;
   base_price: number;
@@ -381,6 +384,8 @@ export interface GanttBlockItem {
 
 export interface GanttRoomData {
   id: string;
+  /** MP-3: branch; the dashboard branch filter appears only when rooms of more than one branch are present */
+  propertyId?: string;
   roomNumber: string;
   name: string;
   roomClass: RoomClass;

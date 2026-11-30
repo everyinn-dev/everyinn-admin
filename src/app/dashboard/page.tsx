@@ -14,7 +14,7 @@ import { HoldSessionDrawer } from "@/components/dashboard/HoldSessionDrawer";
 import { DoorCodesModal } from "@/components/door-codes/DoorCodesModal";
 import { DailyRosterModal } from "@/components/bookings/DailyRosterModal";
 import { Spinner } from "@/components/ui/Spinner";
-import { GanttBlockItem, GanttBookingItem, GanttHoldItem, GanttRoomData } from "@/types";
+import { GanttBlockItem, GanttBookingItem, GanttHoldItem, GanttRoomData, type RoomClass } from "@/types";
 import { getVnToday, getVnCurrentMonth } from "@/lib/timelineUtils";
 import { getDashboardPrefs, setDashboardPrefs } from "@/lib/localCache";
 import { apiFetch } from "@/lib/apiClient";
@@ -44,7 +44,9 @@ function DashboardContent() {
   const [scrollTrigger, setScrollTrigger] = useState<number>(0);
 
   // Room filter & data (restore from prefs)
-  const [roomFilter, setRoomFilter] = useState<"all" | "haven" | "signature">(savedPrefs?.roomFilter ?? "all");
+  const [roomFilter, setRoomFilter] = useState<"all" | RoomClass>(savedPrefs?.roomFilter ?? "all");
+  // MP-3: branch filter (client-side over the one Gantt response; the selector only shows with 2+ branches)
+  const [branchFilter, setBranchFilter] = useState<string>(savedPrefs?.branchFilter ?? "all");
   const [roomsData, setRoomsData] = useState<GanttRoomData[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState<GanttBookingItem | null>(null);
@@ -75,8 +77,8 @@ function DashboardContent() {
 
   // Persist dashboard prefs whenever viewMode or roomFilter changes
   useEffect(() => {
-    setDashboardPrefs({ viewMode, roomFilter });
-  }, [viewMode, roomFilter]);
+    setDashboardPrefs({ viewMode, roomFilter, branchFilter });
+  }, [viewMode, roomFilter, branchFilter]);
 
   // Fetch Gantt data according to viewMode with ETag and strict cache-busting
   const fetchData = async (silent = false): Promise<boolean> => {
@@ -265,18 +267,23 @@ function DashboardContent() {
   };
 
   // Filter rooms
+  const branches = useMemo(() => [...new Set(roomsData.map((r) => r.propertyId).filter((x): x is string => !!x))].sort(), [roomsData]);
+  const effectiveBranch = branches.length > 1 && branches.includes(branchFilter) ? branchFilter : "all";
+  const branchRooms = useMemo(
+    () => (effectiveBranch === "all" ? roomsData : roomsData.filter((r) => r.propertyId === effectiveBranch)),
+    [roomsData, effectiveBranch],
+  );
   const filteredRooms = useMemo(() => {
-    if (roomFilter === "all") return roomsData;
-    return roomsData.filter((r) => r.roomClass === roomFilter);
-  }, [roomsData, roomFilter]);
+    if (roomFilter === "all") return branchRooms;
+    return branchRooms.filter((r) => r.roomClass === roomFilter);
+  }, [branchRooms, roomFilter]);
 
   // Room counts for filter badges
   const roomCounts = useMemo(() => {
-    const all = roomsData.length;
-    const haven = roomsData.filter((r) => r.roomClass === "haven").length;
-    const signature = roomsData.filter((r) => r.roomClass === "signature").length;
-    return { all, haven, signature };
-  }, [roomsData]);
+    const counts: { all: number } & Partial<Record<RoomClass, number>> = { all: branchRooms.length };
+    for (const r of branchRooms) counts[r.roomClass] = (counts[r.roomClass] ?? 0) + 1;
+    return counts;
+  }, [branchRooms]);
 
   // Month revenue comes from Booking Core's revenue matrix (EI-FINANCE-ONTOLOGY-001 ĐN1: room by check-in month +
   // stay charges by day + retained on the closure day) — never recomputed here. Refetched when the gantt data changes.
@@ -472,6 +479,9 @@ function DashboardContent() {
           onRefresh={handleManualRefresh}
           isLoading={loading}
           roomCounts={roomCounts}
+          branches={branches}
+          branchFilter={effectiveBranch}
+          onBranchChange={setBranchFilter}
           onOpenRoomLockModal={() => setIsLockModalOpen(true)}
         />
 

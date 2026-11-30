@@ -188,3 +188,14 @@ test("bookingCore.post validates promotion eligibility and calculates discount",
     setTestFetcher(null);
   }
 });
+
+test("RP-3: applicable_room_ids maps Core → legacy (default []) and legacy → Core ([] kept, absent = not sent)", async () => {
+  const { applicableRoomIdsFromBody } = await import("../src/lib/coreMappers.ts");
+  assert.deepEqual(toLegacyPromotion(sampleCorePromo).applicable_room_ids, []);
+  assert.deepEqual(toLegacyPromotion({ ...sampleCorePromo, applicableRoomIds: ["sig-202", "haven-101"] }).applicable_room_ids, ["sig-202", "haven-101"]);
+
+  assert.deepEqual(applicableRoomIdsFromBody({ applicable_room_ids: ["sig-202", "sig-202", "", 7, "haven-101"] }), ["sig-202", "haven-101"]);
+  assert.deepEqual(applicableRoomIdsFromBody({ applicableRoomIds: ["premier-pre00"] }), ["premier-pre00"]);
+  assert.deepEqual(applicableRoomIdsFromBody({ applicable_room_ids: [] }), []);
+  assert.equal(applicableRoomIdsFromBody({ name: "x" }), undefined);
+});

@@ -74,17 +74,19 @@ export function clearAllCache(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Cache config — centralized TTLs (in seconds, 0 = persistent until logout)
+// Cache config — centralized TTLs (in seconds, 0 = persistent until logout).
+// Freshness audit: master data the price estimate reads (rooms, pricing rules, configs) lives 5 minutes, so an edit
+// made on another device (room price, surcharge, switch) reaches every open Admin within minutes, not at logout.
 // ---------------------------------------------------------------------------
 export const CACHE_TTL = {
   /** Staff identity from JWT (tied dynamically to JWT expiresAt) */
   STAFF_IDENTITY: 24 * 60 * 60,
-  /** Room list — persists throughout shift until staff logs out (0 = until logout) */
-  ROOMS: 0,
-  /** Pricing rules — persists throughout shift until staff logs out (0 = until logout) */
-  PRICING_RULES: 0,
-  /** Booking & hourly slot configs — persists throughout shift until staff logs out (0 = until logout) */
-  CONFIGS: 0,
+  /** Room list — 5 min (was: until logout) */
+  ROOMS: 5 * 60,
+  /** Pricing rules — 5 min (was: until logout) */
+  PRICING_RULES: 5 * 60,
+  /** Booking & hourly slot configs — 5 min (was: until logout) */
+  CONFIGS: 5 * 60,
   /** Staff list for filter dropdowns — persists throughout shift until staff logs out (0 = until logout) */
   STAFF_LIST: 0,
 } as const;
@@ -92,7 +94,8 @@ export const CACHE_TTL = {
 export const CACHE_KEY = {
   STAFF_IDENTITY: "staff_identity",
   ROOMS: "master_rooms",
-  PRICING_RULES: "master_pricing_rules",
+  /** RP-3: v2 = may carry per-room rules (room_id); the bump drops caches written before that. */
+  PRICING_RULES: "master_pricing_rules_v2",
   CONFIGS: "master_configs",
   STAFF_LIST: "master_staff_list",
   /** Dashboard UI prefs (no TTL — use localStorage directly for these) */
@@ -120,6 +123,8 @@ export interface StaffIdentity {
   role: string;
   expiresAt: number; // Unix ms timestamp when JWT expires
   aiNavEnabled?: boolean;
+  /** RP-3: ROOM_PRICING_ENABLED (per-room list price UI) */
+  roomPricingEnabled?: boolean;
 }
 
 export interface StaffOption {
@@ -158,7 +163,9 @@ export function onSessionExpired(callback: (reason: string) => void): () => void
 
 export interface DashboardPrefs {
   viewMode: "month" | "day";
-  roomFilter: "all" | "haven" | "signature";
+  roomFilter: "all" | "haven" | "signature" | "premier";
+  /** MP-3: "all" or a Booking Core property id */
+  branchFilter?: string;
 }
 
 export interface BookingsFilterState {

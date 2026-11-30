@@ -4,6 +4,7 @@ import React from "react";
 import type { Room } from "@/types";
 import type { CoreAvailabilityPriceDto } from "@/lib/coreMappers";
 import type { AddonOption, SearchRoom } from "@/shared/booking-kit/types";
+import { classMeta } from "@/lib/roomClasses";
 
 export interface AvailableRoomCardItem {
   room: Room;
@@ -77,24 +78,20 @@ export const AvailableRoomCard: React.FC<AvailableRoomCardProps> = ({
 }) => {
   const addons = item.overnightAddons;
   const { room, price } = item;
-  const isSignature = room.room_class === "signature";
+  const meta = classMeta(room.room_class);
   const isHoldingThis = holdingRoomId === room.id;
   const isAnyHolding = holdingRoomId !== null;
 
   return (
     <div
       className={`rounded-2xl bg-white border transition-all duration-200 flex flex-col justify-between overflow-hidden shadow-xs hover:shadow-md ${
-        isSignature
-          ? "border-purple-200/90 hover:border-purple-400"
-          : "border-sky-200/90 hover:border-sky-400"
+        meta.cardBorder
       }`}
     >
       {/* Top Room Header */}
       <div
         className={`p-4 border-b ${
-          isSignature
-            ? "bg-gradient-to-r from-purple-50/80 via-indigo-50/40 to-white border-purple-100"
-            : "bg-gradient-to-r from-sky-50/80 via-emerald-50/30 to-white border-sky-100"
+          meta.cardHeader
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -102,12 +99,10 @@ export const AvailableRoomCard: React.FC<AvailableRoomCardProps> = ({
             <div className="flex items-center gap-2">
               <span
                 className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border ${
-                  isSignature
-                    ? "bg-purple-100 text-purple-900 border-purple-300"
-                    : "bg-sky-100 text-sky-900 border-sky-300"
+                  meta.badge
                 }`}
               >
-                {isSignature ? "✨ SIGNATURE" : "🌿 HAVEN"}
+                {meta.tag}
               </span>
               <span className="text-[11px] font-semibold text-slate-500">
                 Tầng {room.floor}
