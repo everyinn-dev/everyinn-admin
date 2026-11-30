@@ -3,6 +3,7 @@ import { bookingCore, newIdempotencyKey } from "@/lib/cores";
 import { toHttpError } from "@/lib/apiError";
 import {
   applicableRoomIdsFromBody,
+  promotionExtrasFromBody,
   toLegacyPromotion,
   type CorePromotionDto,
   type CorePromotionEnvelope,
@@ -150,6 +151,8 @@ export async function PUT(
     if (body.is_active !== undefined || body.isActive !== undefined) {
       coreBody.isActive = body.is_active !== undefined ? Boolean(body.is_active) : Boolean(body.isActive);
     }
+
+    Object.assign(coreBody, promotionExtrasFromBody(body)); // PC-1
 
     const coreRes = await bookingCore.patch<CorePromotionEnvelope>(
       `/internal/v1/promotions/${id}`,

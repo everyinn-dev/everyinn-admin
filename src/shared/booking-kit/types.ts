@@ -62,6 +62,8 @@ export interface PublicPromotion {
   isStackableWithHoliday?: boolean;
   bookingWindowStart?: string | null;
   bookingWindowEnd?: string | null;
+  /** PC-1: on these weekdays (0=CN…6=T7) not for these booking types (empty = every type) */
+  exclusionRules?: { days: number[]; bookingTypes: string[] }[];
 }
 
 export interface AddonOption {

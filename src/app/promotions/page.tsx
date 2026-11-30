@@ -8,7 +8,11 @@ import { SurchargesList } from "@/components/promotions/SurchargesList";
 import { PromotionModal } from "@/components/promotions/PromotionModal";
 import { CategoryModal } from "@/components/promotions/CategoryModal";
 import { SurchargeModal } from "@/components/promotions/SurchargeModal";
-import { Promotion, PromotionCategory } from "@/types/promotions";
+import { Promotion, PromotionCampaign, PromotionCategory } from "@/types/promotions";
+import { CampaignModal } from "@/components/promotions/CampaignModal";
+import { PromoSandbox } from "@/components/promotions/PromoSandbox";
+import { StackOrderPanel } from "@/components/promotions/StackOrderPanel";
+import { isPromotionLive, todayVn } from "@/lib/promotionStatus";
 import { SurchargeRule } from "@/types";
 import { useToast } from "@/components/ui/Toast";
 
@@ -18,6 +22,10 @@ export default function PromotionsPage() {
 
   const [categories, setCategories] = useState<PromotionCategory[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [campaigns, setCampaigns] = useState<PromotionCampaign[]>([]);
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
+  const [selectedCampaign, setSelectedCampaign] = useState<PromotionCampaign | null>(null);
+  const [newPromoCampaignId, setNewPromoCampaignId] = useState<string | null>(null);
   const [surchargeRules, setSurchargeRules] = useState<SurchargeRule[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -34,11 +42,16 @@ export default function PromotionsPage() {
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [catRes, promoRes, surRes] = await Promise.all([
+      const [catRes, promoRes, surRes, campRes] = await Promise.all([
         fetch("/api/promotions/categories"),
         fetch("/api/promotions"),
         fetch("/api/surcharges"),
+        fetch("/api/promotions/campaigns"),
       ]);
+      if (campRes.ok) {
+        const campData = (await campRes.json()) as { campaigns?: PromotionCampaign[] };
+        setCampaigns(campData.campaigns || []);
+      }
 
       if (catRes.ok) {
         const catData = (await catRes.json()) as any;
@@ -67,8 +80,11 @@ export default function PromotionsPage() {
   }, [loadData]);
 
   // Statistics calculation
+  // #8: "Đang chạy" = on, its campaign on, and today inside its dates (VN), not just is_active
+  const today = todayVn();
   const totalPromos = promotions.length;
-  const activePromos = promotions.filter((p) => p.is_active === 1).length;
+  const campaignById = new Map(campaigns.map((c) => [c.id, c]));
+  const activePromos = promotions.filter((p) => isPromotionLive(p, today, p.campaign_id ? campaignById.get(p.campaign_id) : null)).length;
   const seasonalPromos = promotions.filter(
     (p) => p.category_code === "seasonal" || p.category_id === "cat_seasonal"
   ).length;
@@ -143,10 +159,10 @@ export default function PromotionsPage() {
 
           <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-white border border-emerald-200 shadow-xs">
             <span className="text-xs font-bold text-emerald-700 uppercase tracking-wide block">
-              Đang kích hoạt
+              Đang chạy hôm nay
             </span>
             <div className="text-2xl font-black text-emerald-800 font-mono mt-1">{activePromos}</div>
-            <span className="text-[11px] text-emerald-600 font-medium">Sẵn sàng áp dụng</span>
+            <span className="text-[11px] text-emerald-600 font-medium">Bật, trong thời hạn, chiến dịch đang chạy</span>
           </div>
 
           <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 shadow-xs">
@@ -170,20 +186,34 @@ export default function PromotionsPage() {
 
         {/* Tab Content */}
         {activeTab === "promotions" ? (
-          <PromotionsList
-            promotions={promotions}
-            categories={categories}
-            loading={loading}
-            onRefresh={loadData}
-            onEdit={(p) => {
-              setSelectedPromo(p);
-              setPromoModalOpen(true);
-            }}
-            onCreateNew={() => {
-              setSelectedPromo(null);
-              setPromoModalOpen(true);
-            }}
-          />
+          <div className="space-y-4">
+            <PromoSandbox />
+            <StackOrderPanel promotions={promotions} onSaved={loadData} />
+            <PromotionsList
+              promotions={promotions}
+              categories={categories}
+              campaigns={campaigns}
+              loading={loading}
+              onRefresh={loadData}
+              onEdit={(p) => {
+                setSelectedPromo(p);
+                setPromoModalOpen(true);
+              }}
+              onCreateNew={(campaignId) => {
+                setSelectedPromo(null);
+                setNewPromoCampaignId(campaignId ?? null);
+                setPromoModalOpen(true);
+              }}
+              onCreateCampaign={() => {
+                setSelectedCampaign(null);
+                setCampaignModalOpen(true);
+              }}
+              onEditCampaign={(c) => {
+                setSelectedCampaign(c);
+                setCampaignModalOpen(true);
+              }}
+            />
+          </div>
         ) : activeTab === "surcharges" ? (
           <SurchargesList
             rules={surchargeRules}
@@ -220,8 +250,12 @@ export default function PromotionsPage() {
           onClose={() => setPromoModalOpen(false)}
           promotion={selectedPromo}
           categories={categories}
+          campaigns={campaigns}
+          defaultCampaignId={newPromoCampaignId}
           onSaved={loadData}
         />
+
+        <CampaignModal isOpen={campaignModalOpen} onClose={() => setCampaignModalOpen(false)} campaign={selectedCampaign} onSaved={loadData} />
 
         <CategoryModal
           isOpen={catModalOpen}

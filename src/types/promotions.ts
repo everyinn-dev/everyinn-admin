@@ -22,6 +22,27 @@ export interface PromotionCategory {
   updated_at: string;
 }
 
+export interface PromotionExclusionRule {
+  days: number[];
+  bookingTypes: BookingType[];
+}
+
+/** PC-1: Admin-only grouping of promotions; its switch and dates bound every promotion in it. */
+export interface PromotionCampaign {
+  id: string;
+  name: string;
+  description: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  archivedAt: string | null;
+  version: number;
+  promoCount: number;
+  activePromoCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Promotion {
   id: string;
   code?: string | null;
@@ -51,6 +72,15 @@ export interface Promotion {
   is_stackable_with_holiday?: number;
   /** AI-8: "Công khai cho Home" — the AI receptionist advertises it and Core applies it without a code. */
   is_public?: number;
+  /** PC-1: Admin campaign (never shown to guests); campaign_active false = the campaign is off / archived */
+  campaign_id?: string | null;
+  campaign_name?: string | null;
+  campaign_active?: boolean;
+  /** PC-1: added to other eligible stackable promotions of a stay (default off) */
+  is_stackable?: number;
+  stack_priority?: number;
+  /** PC-1: on these weekdays (0 = CN) not for these booking types (empty = every type) */
+  exclusion_rules?: PromotionExclusionRule[];
   usage_limit: number | null;
   max_uses_per_guest?: number | null;
   used_count: number;
