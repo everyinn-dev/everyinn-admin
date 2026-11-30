@@ -343,7 +343,11 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                     {/* Validity Period */}
                     <div className="flex items-center gap-1.5 pt-1 text-slate-600 font-medium">
                       <span>🗓️</span>
-                      {isSeasonal ? (
+                      {!isSeasonal && p.campaign_id && campaignById.get(p.campaign_id) && (campaignById.get(p.campaign_id)!.startDate || campaignById.get(p.campaign_id)!.endDate) ? (
+                        <span>
+                          Theo chiến dịch: {dmy(campaignById.get(p.campaign_id)!.startDate)} ➔ {dmy(campaignById.get(p.campaign_id)!.endDate)}
+                        </span>
+                      ) : isSeasonal ? (
                         <span>
                           {p.start_date ? dmy(p.start_date) : "Ngay"} ➔ {p.end_date ? dmy(p.end_date) : "Vô thời hạn"}
                         </span>
