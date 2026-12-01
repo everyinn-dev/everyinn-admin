@@ -14,7 +14,7 @@ import { notifyDataChanged } from "@/lib/syncEvents";
 import { eventLabel } from "../bookings/checkout/sessionLabels";
 
 type Detail = {
-  session: { id: string; ref: string; status: string; statusLabel: string; amountDue: number; paidAmount: number; remaining: number; bookingId: string | null; version: number };
+  session: { id: string; ref: string; status: string; statusLabel: string; amountDue: number; paidAmount: number; remaining: number; bookingId: string | null; version: number; priceNotice?: { message: string } | null };
   events: { id: number; event: string; accepted: boolean; actor: { name: string | null }; source: string; at: string }[];
 };
 type Live = Detail & { version: number };
@@ -113,6 +113,11 @@ export const HoldSessionDrawer: React.FC<{ hold: GanttHoldItem; room: GanttRoomD
                 {s.paidAmount ? ` · đã nhận ${vnd(s.paidAmount)}` : ""}
               </p>
             </div>
+            {s.priceNotice && s.status === "awaiting_payment" ? (
+              <p role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                ⚠️ {s.priceNotice.message} Khách đã được báo giá mới (QR mới, nội dung chuyển khoản giữ nguyên).
+              </p>
+            ) : null}
 
             <div className="grid grid-cols-2 gap-2">
               {CAN_CONFIRM.has(s.status) && (
