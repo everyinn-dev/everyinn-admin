@@ -9,6 +9,8 @@ import {
   DiscountType,
 } from "@/types/promotions";
 import { BlackoutPicker, ExclusionMatrix } from "./PromotionExclusions";
+import { ImpactConfirm, type ImpactRequest } from "./ImpactConfirm";
+import { promotionSummary, promotionWarnings, type PromotionDraft } from "@/lib/promotionSummary";
 import { BookingType, LoyaltyTier, RoomClass } from "@/types";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
@@ -25,8 +27,12 @@ interface PromotionModalProps {
   categories: PromotionCategory[];
   /** PC-1: campaigns the promotion can belong to (not archived) */
   campaigns?: PromotionCampaign[];
-  /** PC-1: preselect this campaign on a new promotion ("+ Ưu đãi" inside a campaign) */
+  /** PC-1: preselect this group on a new promotion ("+ Ưu đãi" inside a group) */
   defaultCampaignId?: string | null;
+  /** PC-2: "Nhân bản" — a new promotion prefilled from this one */
+  template?: Promotion | null;
+  /** PC-2: other promotions, for the overlap warning */
+  allPromotions?: Promotion[];
   onSaved: () => void;
 }
 
@@ -76,6 +82,8 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   categories,
   campaigns = [],
   defaultCampaignId = null,
+  template = null,
+  allPromotions = [],
   onSaved,
 }) => {
   const toast = useToast();
@@ -132,39 +140,41 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [prevPromotionKey, setPrevPromotionKey] = useState<string | null>(null);
-  const currentPromotionKey = isOpen ? (promotion ? promotion.id : "new") : null;
+  const currentPromotionKey = isOpen ? (promotion ? promotion.id : template ? `copy-${template.id}` : "new") : null;
+  const [impactReq, setImpactReq] = useState<ImpactRequest | null>(null);
 
   if (currentPromotionKey !== prevPromotionKey) {
     setPrevPromotionKey(currentPromotionKey);
-    if (promotion) {
-      setName(promotion.name || "");
-      setCode(promotion.code || "");
-      setCategoryId(promotion.category_id || (categories[0]?.id || ""));
-      setDescription(promotion.description || "");
-      setDiscountType(promotion.discount_type || "percentage");
-      setDiscountValue(promotion.discount_value || 0);
-      setMaxDiscountAmount(promotion.max_discount_amount ?? "");
-      setMinOrderAmount(promotion.min_order_amount ?? 0);
-      setRoomClasses(promotion.applicable_room_classes?.length ? promotion.applicable_room_classes : ALL_CLASSES);
-      setRoomIds(promotion.applicable_room_ids || []);
-      setBookingTypes(promotion.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
-      setLoyaltyTiers(promotion.applicable_loyalty_tiers || ["new", "bronze", "silver", "gold"]);
-      setDaysOfWeek(promotion.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
-      setStartDate(promotion.start_date || "");
-      setEndDate(promotion.end_date || "");
-      setHasUsageLimit(promotion.usage_limit !== null && promotion.usage_limit !== undefined);
-      setUsageLimit(promotion.usage_limit ?? "");
-      setMaxUsesPerGuest(promotion.max_uses_per_guest ?? "");
-      setMinNights(promotion.min_nights ?? 1);
-      setBookingWindowStart(promotion.booking_window_start || "");
-      setBookingWindowEnd(promotion.booking_window_end || "");
-      setBlackoutDates(promotion.blackout_dates || []);
-      setIsStackableWithHoliday(promotion.is_stackable_with_holiday !== 0);
-      setCampaignId(promotion.campaign_id || "");
-      setIsStackable(promotion.is_stackable === 1);
-      setExclusionRules(promotion.exclusion_rules || []);
-      setIsPublic(promotion.is_public === 1);
-      setIsActive(promotion.is_active === 1);
+    const src = promotion ?? template;
+    if (src) {
+      setName(promotion ? src.name || "" : `${src.name} (bản sao)`);
+      setCode(promotion ? src.code || "" : ""); // a copy needs its own code
+      setCategoryId(src.category_id || (categories[0]?.id || ""));
+      setDescription(src.description || "");
+      setDiscountType(src.discount_type || "percentage");
+      setDiscountValue(src.discount_value || 0);
+      setMaxDiscountAmount(src.max_discount_amount ?? "");
+      setMinOrderAmount(src.min_order_amount ?? 0);
+      setRoomClasses(src.applicable_room_classes?.length ? src.applicable_room_classes : ALL_CLASSES);
+      setRoomIds(src.applicable_room_ids || []);
+      setBookingTypes(src.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
+      setLoyaltyTiers(src.applicable_loyalty_tiers || ["new", "bronze", "silver", "gold"]);
+      setDaysOfWeek(src.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
+      setStartDate(src.start_date || "");
+      setEndDate(src.end_date || "");
+      setHasUsageLimit(src.usage_limit !== null && src.usage_limit !== undefined);
+      setUsageLimit(src.usage_limit ?? "");
+      setMaxUsesPerGuest(src.max_uses_per_guest ?? "");
+      setMinNights(src.min_nights ?? 1);
+      setBookingWindowStart(src.booking_window_start || "");
+      setBookingWindowEnd(src.booking_window_end || "");
+      setBlackoutDates(src.blackout_dates || []);
+      setIsStackableWithHoliday(src.is_stackable_with_holiday !== 0);
+      setCampaignId(src.campaign_id || "");
+      setIsStackable(src.is_stackable === 1);
+      setExclusionRules(src.exclusion_rules || []);
+      setIsPublic(src.is_public === 1);
+      setIsActive(src.is_active === 1);
     } else {
       setName("");
       setCode("");
@@ -241,6 +251,45 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   };
 
   const campaignOf = campaigns.find((c) => c.id === campaignId) ?? null;
+  // PC-2: plain-language summary + warnings, recomputed as the form changes
+  const draftForSummary: PromotionDraft = {
+    name,
+    discountType,
+    discountValue: Number(discountValue) || 0,
+    maxDiscountAmount: maxDiscountAmount === "" ? null : Number(maxDiscountAmount),
+    roomClasses,
+    roomIds,
+    bookingTypes,
+    daysOfWeek,
+    startDate: startDate || null,
+    endDate: endDate || null,
+    blackoutDates,
+    exclusionRules,
+    minNights: Math.max(1, Number(minNights) || 1),
+    isStackableWithHoliday,
+    isStackable,
+    isPublic,
+    isActive: isActive && (!campaignOf || campaignOf.isActive),
+  };
+  const summaryText = promotionSummary(draftForSummary);
+  const warnings = promotionWarnings(
+    draftForSummary,
+    todayVn(),
+    allPromotions.map((o) => ({
+      id: o.id,
+      name: o.name,
+      roomClasses: o.applicable_room_classes,
+      bookingTypes: o.applicable_booking_types,
+      daysOfWeek: o.applicable_days_of_week ?? [0, 1, 2, 3, 4, 5, 6],
+      startDate: o.start_date,
+      endDate: o.end_date,
+      isStackable: o.is_stackable === 1,
+      isPublic: o.is_public === 1,
+      isActive: o.is_active === 1 && o.campaign_active !== false,
+    })),
+    promotion?.id,
+  );
+  const blockingErrors = warnings.filter((w) => w.level === "error");
   const today = todayVn();
   const datePresets: { label: string; from: string; to: string }[] = [
     { label: "7 ngày", from: today, to: plusDays(today, 6) },
@@ -268,8 +317,8 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       return;
     }
     // seasonal promotions must end (an open-ended "seasonal" offer was easy to forget)
-    if (categoryId === SEASONAL_CATEGORY && !endDate && !campaignOf?.endDate) {
-      toast.warning("Ưu đãi theo mùa cần có ngày kết thúc (hoặc thuộc chiến dịch có ngày kết thúc).", "Thiếu ngày kết thúc");
+    if (categoryId === SEASONAL_CATEGORY && !endDate) {
+      toast.warning("Ưu đãi theo mùa cần có ngày kết thúc.", "Thiếu ngày kết thúc");
       return;
     }
     if (startDate && endDate && startDate > endDate) {
@@ -277,6 +326,26 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       return;
     }
 
+    if (blockingErrors.length > 0) {
+      toast.warning(blockingErrors[0]!.message, "Chưa lưu được");
+      return;
+    }
+    if (promotion) {
+      // PC-2: editing a live promotion → show what the change touches first
+      setImpactReq({
+        kind: "promotion",
+        id: promotion.id,
+        title: `Lưu thay đổi "${name.trim()}"`,
+        summary: summaryText,
+        confirmLabel: "Lưu thay đổi",
+        onConfirm: () => save(val),
+      });
+      return;
+    }
+    await save(val);
+  };
+
+  const save = async (val: number) => {
     try {
       setSubmitting(true);
       const payload = {
@@ -343,7 +412,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       }
 
       toast.success(
-        promotion ? "Cập nhật ưu đãi thành công!" : "Tạo ưu đãi mới thành công!",
+        `${promotion ? "Đã lưu" : "Đã tạo"} "${name.trim()}". ${isPublic && isActive ? "Khách trên web và AI thấy trong ≤ 1 phút." : isActive ? "Áp dụng khi nhập mã / nhân viên chọn." : "Đang tắt — chưa áp dụng."}`,
         "Thành công"
       );
       onSaved();
@@ -423,23 +492,22 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
         {/* PC-1: campaign (Admin grouping; never shown to guests) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
           <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Thuộc chiến dịch</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Nhóm ưu đãi</label>
             <select
               value={campaignId}
               onChange={(e) => setCampaignId(e.target.value)}
               className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-900 shadow-xs focus:outline-none focus:border-emerald-600"
             >
-              <option value="">— Không thuộc chiến dịch —</option>
+              <option value="">— Không thuộc nhóm —</option>
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.isActive ? "🟢" : "⏸️"} {c.name}
-                  {c.startDate || c.endDate ? ` (${c.startDate ? c.startDate.split("-").reverse().join("/") : "…"} → ${c.endDate ? c.endDate.split("-").reverse().join("/") : "…"})` : ""}
                 </option>
               ))}
             </select>
           </div>
           <p className="text-[11px] text-slate-500 sm:pt-6">
-            Chiến dịch chỉ dùng nội bộ: tắt chiến dịch là tắt mọi ưu đãi bên trong; ngày của chiến dịch giới hạn thêm ngày của ưu đãi.
+            Nhóm chỉ dùng nội bộ để gom ưu đãi và bật/tắt cả nhóm một lần. Ngày áp dụng đặt ở từng ưu đãi.
           </p>
         </div>
 
@@ -574,7 +642,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Đến ngày {categoryId === SEASONAL_CATEGORY && !campaignOf?.endDate ? <span className="text-rose-600">*</span> : null}
+                Đến ngày {categoryId === SEASONAL_CATEGORY ? <span className="text-rose-600">*</span> : null}
               </label>
               <input
                 type="date"
@@ -587,7 +655,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           </div>
           <p className="text-[11px] text-amber-800 font-medium">
             {!startDate && !endDate ? "✨ Áp dụng không giới hạn ngày." : `Áp dụng ${startDate ? `từ ${startDate.split("-").reverse().join("/")}` : ""} ${endDate ? `đến hết ${endDate.split("-").reverse().join("/")}` : "không có ngày kết thúc"}.`}
-            {campaignOf && (campaignOf.startDate || campaignOf.endDate) ? ` Chiến dịch "${campaignOf.name}" giới hạn thêm: ${campaignOf.startDate?.split("-").reverse().join("/") ?? "…"} → ${campaignOf.endDate?.split("-").reverse().join("/") ?? "…"}.` : ""}
+            {campaignOf ? ` Thuộc nhóm "${campaignOf.name}"${campaignOf.isActive ? "" : " (nhóm đang tắt — ưu đãi chưa áp dụng)"}.` : ""}
           </p>
 
           {/* Days of week */}
@@ -898,6 +966,22 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           </div>
         </div>
 
+        {/* PC-2: what this promotion does, in one sentence + warnings */}
+        <div className="rounded-xl border border-slate-300 bg-white p-3 space-y-2">
+          <p className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wide">Tóm tắt</p>
+          <p className="text-xs text-slate-800 leading-relaxed">{summaryText}</p>
+          {warnings.map((w) => (
+            <p
+              key={w.message}
+              className={`text-[11px] rounded-lg px-2 py-1.5 ${w.level === "error" ? "bg-rose-50 text-rose-800 border border-rose-200" : w.level === "warn" ? "bg-amber-50 text-amber-900 border border-amber-200" : "bg-sky-50 text-sky-900 border border-sky-200"}`}
+            >
+              {w.level === "error" ? "⛔ " : w.level === "warn" ? "⚠️ " : "ℹ️ "}
+              {w.message}
+            </p>
+          ))}
+          <p className="text-[11px] text-slate-500">Muốn kiểm tra một lịch cụ thể? Dùng &quot;🧪 Thử giá&quot; ở đầu trang sau khi lưu.</p>
+        </div>
+
         {/* Modal Actions */}
         <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
@@ -908,6 +992,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           </Button>
         </div>
       </form>
+      <ImpactConfirm request={impactReq} onClose={() => setImpactReq(null)} />
     </Modal>
   );
 };
