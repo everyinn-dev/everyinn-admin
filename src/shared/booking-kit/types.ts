@@ -117,6 +117,8 @@ export interface SessionView {
   paidAmount: number;
   remaining: number;
   pricing: { basePrice: number | null; subtotal: number; promotion: { name: string; discount: number } | null; voucher: { codeMasked: string; label: string; discount: number } | null; total: number; payable: number; isDeposit: boolean } | null;
+  /** PC-2: a promotion ended / changed before the guest paid — the hold was re-priced (Shopee-style banner). Null once paid. */
+  priceNotice?: { message: string; oldPayable: number; newPayable: number; oldPromotion: string | null; newPromotion: string | null; reason: "PROMOTION_ENDED" | "PROMOTION_EDITED"; at: string } | null;
   guest: { name: string | null; phoneMasked: string | null; phone?: string | null; zalo?: string | null; instagram: string | null; facebook: string | null; note: string | null } | null;
   payment: { bankId: string | null; account: string | null; holderName: string | null; amount: number; reference: string; qrUrl: string | null } | null;
   bookingId: string | null;

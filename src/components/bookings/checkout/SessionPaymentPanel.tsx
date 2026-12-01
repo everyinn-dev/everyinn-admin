@@ -26,6 +26,8 @@ type Detail = {
     bookingId: string | null;
     payment: { amount: number; reference: string; qrUrl: string | null; account: string | null; holderName: string | null } | null;
     pricing: { subtotal: number; promotion: { name: string; discount: number } | null; voucher: { codeMasked: string; discount: number } | null; total: number } | null;
+    /** PC-2: the promotion ended / changed before the guest paid — the hold was re-priced */
+    priceNotice?: { message: string; oldPayable: number; newPayable: number; oldPromotion: string | null; newPromotion: string | null; reason: string } | null;
     version: number;
   };
   events: { id: number; event: string; accepted: boolean; actor: { name: string | null }; source: string; at: string }[];
@@ -248,6 +250,15 @@ export const SessionPaymentPanel: React.FC<Props> = ({ hold, room, sessionId: in
           </div>
         </div>
 
+        {s?.priceNotice && s.status === "awaiting_payment" ? (
+          <div role="status" className="mx-5 mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+            <p className="font-bold">⚠️ {s.priceNotice.oldPromotion ? `Ưu đãi “${s.priceNotice.oldPromotion}”` : "Ưu đãi"} {s.priceNotice.reason === "PROMOTION_ENDED" ? "đã hết hiệu lực" : "vừa được cập nhật"}</p>
+            <p>
+              Giá mới <b>{vnd(s.priceNotice.newPayable)}</b> <s className="text-slate-500">{vnd(s.priceNotice.oldPayable)}</s>
+              {s.priceNotice.newPromotion && s.priceNotice.newPromotion !== s.priceNotice.oldPromotion ? ` · đã áp “${s.priceNotice.newPromotion}”` : ""}. QR đã cập nhật số tiền, nội dung chuyển khoản giữ nguyên — báo khách giá mới nhé.
+            </p>
+          </div>
+        ) : null}
         {s?.status === "underpaid" ? (
           <div className="mx-5 mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm flex flex-wrap items-center gap-2 justify-between">
             <span>Khách chuyển thiếu {vnd(s.remaining)}.</span>
