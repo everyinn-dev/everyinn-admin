@@ -78,7 +78,7 @@ export function ImpactConfirm({ request, onClose }: { request: ImpactRequest | n
               <ul className="space-y-1">
                 <li>
                   🕒 <b>{impact.openHolds}</b> giữ phòng đang mở dùng ưu đãi này
-                  {impact.openHolds > 0 ? " — khi xác nhận sẽ báo giá mới cho nhân viên (khách đã chuyển khoản theo QR giữ giá cũ)." : "."}
+                  {impact.openHolds > 0 ? " — khách chưa chuyển khoản sẽ được tính lại giá và báo giá mới kèm QR mới (≤ 2 phút); khách đã chuyển / gửi bill giữ giá cũ." : "."}
                 </li>
                 <li>
                   📒 <b>{impact.upcomingBookings}</b> booking sắp tới đã dùng — <b>không đổi giá</b>.
