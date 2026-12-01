@@ -27,7 +27,7 @@ export const isPromotionLive = (p: Parameters<typeof promotionStatus>[0], today:
 export const STATUS_LABEL: Record<PromotionStatus, string> = {
   live: "Đang Chạy",
   paused: "Tạm Dừng",
-  campaign_paused: "Chiến dịch tắt",
+  campaign_paused: "Nhóm tắt",
   expired: "Hết Hạn",
   upcoming: "Sắp Chạy",
 };
