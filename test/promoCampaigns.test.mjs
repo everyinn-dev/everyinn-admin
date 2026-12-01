@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { promotionStatus, todayVn } from "../src/lib/promotionStatus.ts";
 import { cellsOf, dateRange, exclusionSummary, groupRuns, rulesOf } from "../src/lib/promotionExclusions.ts";
 import { promotionExtrasFromBody, toLegacyPromotion } from "../src/lib/coreMappers.ts";
+import { daysLabel, promotionSummary, promotionWarnings } from "../src/lib/promotionSummary.ts";
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -23,7 +24,7 @@ test("#1 new promotion: no silent 100.000đ cap; #4 Premier preselected; #5 holi
 test("#7 dates always visible, seasonal needs an end date; #9 real room sizes", () => {
   const modal = src("src/components/promotions/PromotionModal.tsx");
   assert.doesNotMatch(modal, /hasDateLimit/);
-  assert.match(modal, /categoryId === SEASONAL_CATEGORY && !endDate && !campaignOf\?\.endDate/);
+  assert.match(modal, /categoryId === SEASONAL_CATEGORY && !endDate\)/); // PC-2: groups have no dates
   assert.match(modal, /Haven \(16m²\)/);
   assert.match(modal, /Signature \(24m²\)/);
   assert.doesNotMatch(modal, /22m²|28m²/);
@@ -86,5 +87,64 @@ test("list page: sandbox, stack order and campaign grouping are wired to Core ro
   assert.match(src("src/app/api/promotions/preview/route.ts"), /"\/internal\/v1\/promotions\/preview"/);
   assert.match(src("src/app/api/promotions/stack-order/route.ts"), /bookingCore\.put/);
   assert.match(src("src/app/api/promotions/campaigns/route.ts"), /"\/internal\/v1\/promotion-campaigns"/);
-  assert.match(src("src/components/promotions/PromotionsList.tsx"), /Ưu đãi không thuộc chiến dịch/);
+  assert.match(src("src/components/promotions/PromotionsList.tsx"), /Ưu đãi không thuộc nhóm/);
+});
+
+// ── PC-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+const noel = {
+  name: "Ưu đãi cuối năm",
+  discountType: "percentage",
+  discountValue: 15,
+  maxDiscountAmount: null,
+  roomClasses: ["haven", "signature", "premier"],
+  roomIds: [],
+  bookingTypes: ["hourly", "overnight", "dayuse", "custom"],
+  daysOfWeek: [0, 1, 2, 3, 4, 5],
+  startDate: null,
+  endDate: "2026-12-14",
+  blackoutDates: [],
+  exclusionRules: [{ days: [0], bookingTypes: ["hourly"] }, { days: [5], bookingTypes: ["dayuse"] }],
+  minNights: 1,
+  isStackableWithHoliday: false,
+  isStackable: false,
+  isPublic: true,
+  isActive: true,
+};
+
+test("PC-2 summary reads the owner's example back in one sentence", () => {
+  assert.equal(daysLabel([0, 1, 2, 3, 4, 5]), "CN–T6");
+  assert.equal(daysLabel([1, 2, 3, 4]), "T2–T5");
+  assert.equal(daysLabel([1, 3]), "T2, T4");
+  assert.equal(
+    promotionSummary(noel),
+    "Giảm 15% mọi hạng phòng, mọi hình thức, CN–T6, đến hết 14/12/2026; không giảm CN: Combo giờ · T6: Theo ngày; ngày Lễ giá chuẩn; không cộng dồn; tự áp cho khách (web, AI).",
+  );
+});
+
+test("PC-2 warnings: past end date and full exclusion block saving; overlapping public promotions are explained", () => {
+  assert.deepEqual(promotionWarnings(noel, "2026-12-01"), []);
+  assert.equal(promotionWarnings({ ...noel, endDate: "2026-11-30" }, "2026-12-01")[0].level, "error");
+  const allOut = promotionWarnings({ ...noel, bookingTypes: ["hourly"], daysOfWeek: [0], exclusionRules: [{ days: [0], bookingTypes: ["hourly"] }] }, "2026-12-01");
+  assert.ok(allOut.some((w) => w.level === "error" && /không bao giờ áp dụng/.test(w.message)));
+  const other = { id: "X", name: "15% Signature", roomClasses: ["signature"], bookingTypes: ["overnight"], daysOfWeek: [0, 1, 2, 3, 4, 5, 6], startDate: null, endDate: "2026-12-31", isStackable: false, isPublic: true, isActive: true };
+  const clash = promotionWarnings(noel, "2026-12-01", [other]);
+  assert.equal(clash[0].level, "info");
+  assert.match(clash[0].message, /"15% Signature".*mức giảm cao hơn/);
+  assert.deepEqual(promotionWarnings(noel, "2026-12-01", [other], "X"), []); // itself
+  assert.deepEqual(promotionWarnings({ ...noel, isStackable: true }, "2026-12-01", [{ ...other, isStackable: true }]), []); // both stack
+});
+
+test("PC-2 groups have no dates; every switch / extend / archive / edit goes through the impact dialog", () => {
+  const camp = src("src/components/promotions/CampaignModal.tsx");
+  assert.doesNotMatch(camp, /type="date"|startDate|endDate/);
+  const list = src("src/components/promotions/PromotionsList.tsx");
+  for (const k of ["handleToggleActive = (p: Promotion) =>\n    setImpactReq", "const handleDelete = (p: Promotion) =>\n    setImpactReq", "const toggleCampaign = (c: PromotionCampaign) =>\n    setImpactReq", "const archiveCampaign = (c: PromotionCampaign) =>\n    setImpactReq", "const askExtend"]) {
+    assert.ok(list.includes(k.replace(/\\n/g, "\n")), k);
+  }
+  assert.match(list, /⧉ Nhân bản/);
+  assert.match(list, /⏩ Gia hạn/);
+  const modal = src("src/components/promotions/PromotionModal.tsx");
+  assert.match(modal, /if \(promotion\) \{\n      \/\/ PC-2: editing a live promotion → show what the change touches first/);
+  assert.match(modal, /setName\(promotion \? src\.name \|\| "" : `\$\{src\.name\} \(bản sao\)`\)/);
+  assert.match(src("src/app/api/promotions/[id]/impact/route.ts"), /\/impact`/);
 });

@@ -225,6 +225,7 @@
         "additionalProperties": false,
         "required": ["id", "propertyId", "roomId", "roomName", "roomNumber", "roomClass", "bookingType", "ratePlanCode", "checkinAt", "checkoutAt", "occupiedUntil", "earlyCheckinHours", "lateCheckoutHours", "numGuests", "quotedBasePrice", "quotedTotalPrice", "payableAmount", "paymentReference", "status", "expiresAt", "expiresAtSec", "remainingSeconds", "convertedBookingId", "checkoutDraft", "createdBy", "version", "createdAt", "updatedAt", "channel", "sessionId"],
         "properties": {
+          "promotionNotice": { "type": ["object", "null"], "description": "PC-2 (GET only): the saved promotion is no longer what the guest was quoted — switched off / ended / edited; exact new price comes from confirm (409 PROMOTION_CHANGED)", "additionalProperties": false, "required": ["code", "promotionName", "message"], "properties": { "code": { "enum": ["PROMOTION_ENDED", "PROMOTION_EDITED"] }, "promotionName": { "type": ["string", "null"] }, "message": { "type": "string" } } },
           "id": { "type": "string" },
           "propertyId": { "type": "string" },
           "roomId": { "type": "string" },
@@ -1673,6 +1674,14 @@
     "/internal/v1/promotion-campaigns/{campaignId}/archive": {
       "parameters": [{"$ref": "#/components/parameters/CampaignId"}],
       "post": {"operationId": "archiveCampaign", "x-callers": ["admin-bff"], "x-required-role": "manager", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["expectedVersion"], "properties": {"expectedVersion": {"type": "integer"}}}}}}, "responses": {"200": {"$ref": "#/components/responses/Campaign"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotions/{promotionId}/impact": {
+      "parameters": [{ "$ref": "#/components/parameters/PromotionId" }],
+      "get": {"operationId": "promotionImpact", "x-callers": ["admin-bff"], "summary": "PC-2: what a change touches (open holds, upcoming bookings, public)", "responses": {"200": {"description": "Impact", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["impact"], "properties": {"impact": {"type": "object", "additionalProperties": false, "required": ["openHolds", "upcomingBookings", "usedCount", "isPublic", "live", "guestRefreshSeconds", "rules"], "properties": {"openHolds": {"type": "integer"}, "upcomingBookings": {"type": "integer"}, "guestRefreshSeconds": {"type": "integer"}, "rules": {"type": "array", "items": {"type": "string"}}, "usedCount": {"type": "integer"}, "isPublic": {"type": "boolean"}, "live": {"type": "boolean"}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/internal/v1/promotion-campaigns/{campaignId}/impact": {
+      "parameters": [{ "$ref": "#/components/parameters/CampaignId" }],
+      "get": {"operationId": "campaignImpact", "x-callers": ["admin-bff"], "summary": "PC-2: the group's promotions and what switching them touches", "responses": {"200": {"description": "Impact", "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "required": ["impact"], "properties": {"impact": {"type": "object", "additionalProperties": false, "required": ["openHolds", "upcomingBookings", "promotions", "groupActive", "guestRefreshSeconds", "rules"], "properties": {"openHolds": {"type": "integer"}, "upcomingBookings": {"type": "integer"}, "guestRefreshSeconds": {"type": "integer"}, "rules": {"type": "array", "items": {"type": "string"}}, "groupActive": {"type": "boolean"}, "promotions": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["id", "name", "isActive", "isPublic"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "isActive": {"type": "boolean"}, "isPublic": {"type": "boolean"}}}}}}}}}}}, "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/internal/v1/promotion-categories": {
       "get": {

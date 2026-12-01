@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Promotion, PromotionCampaign, PromotionCategory, PromotionBadgeColor } from "@/types/promotions";
 import { promotionStatus, STATUS_LABEL, todayVn, type PromotionStatus } from "@/lib/promotionStatus";
 import { exclusionSummary, fmtDate } from "./PromotionExclusions";
+import { ImpactConfirm, type ImpactRequest } from "./ImpactConfirm";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { useRooms, roomNumberMap } from "@/lib/useRooms";
@@ -20,7 +21,15 @@ interface PromotionsListProps {
   onCreateNew: (campaignId?: string | null) => void;
   onCreateCampaign?: () => void;
   onEditCampaign?: (campaign: PromotionCampaign) => void;
+  /** PC-2: open the form prefilled with a copy */
+  onDuplicate?: (promotion: Promotion) => void;
 }
+
+const plusDaysYmd = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const endOfMonthYmd = (ymd: string) => {
+  const [y, m] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10);
+};
 
 const STATUS_PILL: Record<PromotionStatus, string> = {
   live: "bg-emerald-100 text-emerald-800 border-emerald-300",
@@ -50,6 +59,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
   onCreateNew,
   onCreateCampaign,
   onEditCampaign,
+  onDuplicate,
 }) => {
   const toast = useToast();
   const [searchTerm, setSearchTerm] = useState("");
@@ -57,6 +67,9 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
   const [selectedStatus, setSelectedStatus] = useState<"all" | "active" | "expired" | "inactive">("all");
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [campaignBusy, setCampaignBusy] = useState<string | null>(null);
+  const [impactReq, setImpactReq] = useState<ImpactRequest | null>(null);
+  const [extendFor, setExtendFor] = useState<string | null>(null);
+  const [extendDate, setExtendDate] = useState("");
   const campaignById = new Map(campaigns.map((c) => [c.id, c]));
   const statusOf = (p: Promotion) => promotionStatus(p, todayStr, p.campaign_id ? campaignById.get(p.campaign_id) : null);
   // stack position among the stackable promotions (1-based)
@@ -107,7 +120,21 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     return true;
   });
 
-  const handleToggleActive = async (p: Promotion) => {
+  // PC-2: every switch goes through "Ảnh hưởng của thay đổi"
+  const handleToggleActive = (p: Promotion) =>
+    setImpactReq({
+      kind: "promotion",
+      id: p.id,
+      title: p.is_active ? `Tắt ưu đãi "${p.name}"` : `Bật ưu đãi "${p.name}"`,
+      summary: p.is_active
+        ? "Ưu đãi ngừng áp dụng cho báo giá, giữ phòng và booking mới ngay khi lưu."
+        : `Ưu đãi áp dụng lại${p.end_date && p.end_date < todayStr ? " — nhưng đã quá ngày kết thúc, hãy gia hạn" : ""}.`,
+      confirmLabel: p.is_active ? "Tắt ưu đãi" : "Bật ưu đãi",
+      danger: !!p.is_active,
+      onConfirm: () => doToggleActive(p),
+    });
+
+  const doToggleActive = async (p: Promotion) => {
     try {
       setTogglingId(p.id);
       const newStatus = p.is_active ? 0 : 1;
@@ -122,7 +149,9 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
       }
 
       toast.success(
-        newStatus ? `Đã kích hoạt ưu đãi "${p.name}".` : `Đã tạm dừng ưu đãi "${p.name}".`,
+        newStatus
+          ? `Đã bật "${p.name}".${p.is_public ? " Khách trên web và AI thấy trong ≤ 1 phút." : ""}`
+          : `Đã tắt "${p.name}". Booking đã tạo không đổi; giữ phòng đang mở sẽ được báo giá mới khi xác nhận.`,
         "Cập nhật thành công"
       );
       onRefresh();
@@ -133,11 +162,18 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     }
   };
 
-  const handleDelete = async (p: Promotion) => {
-    if (!confirm(`Bạn có chắc chắn muốn xóa ưu đãi "${p.name}"?`)) {
-      return;
-    }
+  const handleDelete = (p: Promotion) =>
+    setImpactReq({
+      kind: "promotion",
+      id: p.id,
+      title: `Lưu trữ ưu đãi "${p.name}"`,
+      summary: "Ưu đãi biến mất khỏi danh sách và ngừng áp dụng. Lịch sử booking đã dùng vẫn giữ nguyên.",
+      confirmLabel: "Lưu trữ",
+      danger: true,
+      onConfirm: () => doDelete(p),
+    });
 
+  const doDelete = async (p: Promotion) => {
     try {
       setDeletingId(p.id);
       const res = await fetch(`/api/promotions/${p.id}`, {
@@ -149,7 +185,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
         throw new Error(data.error || "Không thể xóa ưu đãi.");
       }
 
-      toast.success("Xóa chương trình ưu đãi thành công.", "Đã xóa");
+      toast.success(`Đã lưu trữ "${p.name}". Web và AI lễ tân cập nhật trong ≤ 1 phút.`, "Đã lưu trữ");
       onRefresh();
     } catch (err: any) {
       toast.error(err.message || "Lỗi xóa ưu đãi.", "Lỗi");
@@ -158,7 +194,18 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     }
   };
 
-  const toggleCampaign = async (c: PromotionCampaign) => {
+  const toggleCampaign = (c: PromotionCampaign) =>
+    setImpactReq({
+      kind: "group",
+      id: c.id,
+      title: c.isActive ? `Tắt nhóm "${c.name}"` : `Bật nhóm "${c.name}"`,
+      summary: c.isActive ? "Mọi ưu đãi trong nhóm ngừng áp dụng (từng ưu đãi giữ nguyên cài đặt riêng)." : "Các ưu đãi đang bật trong nhóm áp dụng lại.",
+      confirmLabel: c.isActive ? "Tắt nhóm" : "Bật nhóm",
+      danger: c.isActive,
+      onConfirm: () => doToggleCampaign(c),
+    });
+
+  const doToggleCampaign = async (c: PromotionCampaign) => {
     try {
       setCampaignBusy(c.id);
       const res = await fetch(`/api/promotions/campaigns/${c.id}`, {
@@ -167,8 +214,8 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
         body: JSON.stringify({ version: c.version, isActive: !c.isActive }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Không đổi được trạng thái chiến dịch.");
-      toast.success(c.isActive ? `Đã tắt chiến dịch "${c.name}" — các ưu đãi bên trong ngừng áp dụng.` : `Đã bật chiến dịch "${c.name}".`, "Cập nhật thành công");
+      if (!res.ok) throw new Error(data.error || "Không đổi được trạng thái nhóm.");
+      toast.success(c.isActive ? `Đã tắt nhóm "${c.name}" — các ưu đãi bên trong ngừng áp dụng.` : `Đã bật nhóm "${c.name}".`, "Cập nhật thành công");
       onRefresh();
     } catch (err: any) {
       toast.error(err.message, "Lỗi");
@@ -177,20 +224,57 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     }
   };
 
-  const archiveCampaign = async (c: PromotionCampaign) => {
-    if (!confirm(`Lưu trữ chiến dịch "${c.name}"? ${c.promoCount} ưu đãi bên trong sẽ ngừng áp dụng (vẫn giữ lịch sử).`)) return;
+  const archiveCampaign = (c: PromotionCampaign) =>
+    setImpactReq({
+      kind: "group",
+      id: c.id,
+      title: `Lưu trữ nhóm "${c.name}"`,
+      summary: `${c.promoCount} ưu đãi trong nhóm sẽ ngừng áp dụng (vẫn giữ lịch sử).`,
+      confirmLabel: "Lưu trữ nhóm",
+      danger: true,
+      onConfirm: () => doArchiveCampaign(c),
+    });
+
+  const doArchiveCampaign = async (c: PromotionCampaign) => {
     try {
       setCampaignBusy(c.id);
       const res = await fetch(`/api/promotions/campaigns/${c.id}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: c.version }) });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Không lưu trữ được chiến dịch.");
-      toast.success(`Đã lưu trữ chiến dịch "${c.name}".`, "Đã lưu trữ");
+      if (!res.ok) throw new Error(data.error || "Không lưu trữ được nhóm.");
+      toast.success(`Đã lưu trữ nhóm "${c.name}".`, "Đã lưu trữ");
       onRefresh();
     } catch (err: any) {
       toast.error(err.message, "Lỗi");
     } finally {
       setCampaignBusy(null);
     }
+  };
+
+  // PC-2: "Gia hạn" — new end date through the impact dialog
+  const askExtend = (p: Promotion, to: string) => {
+    setExtendFor(null);
+    setImpactReq({
+      kind: "promotion",
+      id: p.id,
+      title: `Gia hạn "${p.name}"`,
+      summary: `Ngày kết thúc: ${p.end_date ? dmy(p.end_date) : "không giới hạn"} → ${dmy(to)}.`,
+      confirmLabel: "Gia hạn",
+      onConfirm: async () => {
+        const res = await fetch(`/api/promotions/${p.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ end_date: to, ...(p.start_date && p.start_date > to ? { start_date: to } : {}), expectedVersion: p.version }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          toast.error(res.status === 409 ? "Ưu đãi vừa được người khác sửa — đã tải lại, hãy thử lại." : data.error || "Không gia hạn được.", "Lỗi");
+          onRefresh();
+          return;
+        }
+        toast.success(`Đã gia hạn "${p.name}" đến hết ${dmy(to)}.${p.is_public ? " Khách thấy trên web và AI trong ≤ 1 phút." : ""}`, "Đã gia hạn");
+        onRefresh();
+      },
+    });
   };
 
   const copyCode = (code: string) => {
@@ -343,11 +427,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                     {/* Validity Period */}
                     <div className="flex items-center gap-1.5 pt-1 text-slate-600 font-medium">
                       <span>🗓️</span>
-                      {!isSeasonal && p.campaign_id && campaignById.get(p.campaign_id) && (campaignById.get(p.campaign_id)!.startDate || campaignById.get(p.campaign_id)!.endDate) ? (
-                        <span>
-                          Theo chiến dịch: {dmy(campaignById.get(p.campaign_id)!.startDate)} ➔ {dmy(campaignById.get(p.campaign_id)!.endDate)}
-                        </span>
-                      ) : isSeasonal ? (
+                      {isSeasonal ? (
                         <span>
                           {p.start_date ? dmy(p.start_date) : "Ngay"} ➔ {p.end_date ? dmy(p.end_date) : "Vô thời hạn"}
                         </span>
@@ -379,7 +459,45 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                     {p.is_active ? "Tạm Dừng" : "Kích Hoạt"}
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExtendFor(extendFor === p.id ? null : p.id);
+                        setExtendDate(p.end_date && p.end_date > todayStr ? plusDaysYmd(p.end_date, 7) : plusDaysYmd(todayStr, 7));
+                      }}
+                      className="px-2 py-1.5 rounded-lg text-xs font-bold text-amber-800 hover:bg-amber-50"
+                      title="Gia hạn ngày kết thúc"
+                    >
+                      ⏩ Gia hạn
+                    </button>
+                    {extendFor === p.id && (
+                      <div className="absolute bottom-full right-0 mb-2 z-20 w-64 rounded-xl border border-slate-200 bg-white p-3 shadow-lg space-y-2">
+                        <p className="text-[11px] font-bold text-slate-700">Gia hạn đến</p>
+                        <div className="flex flex-wrap gap-1">
+                          {[
+                            ["+7 ngày", plusDaysYmd(p.end_date && p.end_date > todayStr ? p.end_date : todayStr, 7)],
+                            ["Hết tháng", endOfMonthYmd(p.end_date && p.end_date > todayStr ? p.end_date : todayStr)],
+                            ["Hết năm", `${todayStr.slice(0, 4)}-12-31`],
+                          ].map(([label, to]) => (
+                            <button key={label} type="button" onClick={() => askExtend(p, to!)} className="px-2 py-1 rounded-md border border-slate-300 text-[11px] font-bold text-slate-700">
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex gap-1.5">
+                          <input type="date" value={extendDate} min={todayStr} onChange={(e) => setExtendDate(e.target.value)} className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs" />
+                          <button type="button" disabled={!extendDate} onClick={() => askExtend(p, extendDate)} className="px-2 rounded-md bg-slate-900 text-white text-xs font-bold disabled:opacity-40">
+                            OK
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {onDuplicate && (
+                      <button type="button" onClick={() => onDuplicate(p)} className="px-2 py-1.5 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100" title="Tạo ưu đãi mới từ ưu đãi này">
+                        ⧉ Nhân bản
+                      </button>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
@@ -454,8 +572,8 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
             onChange={(e) => setSelectedCampaign(e.target.value)}
             className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
           >
-            <option value="all">Tất cả chiến dịch</option>
-            <option value="none">Không thuộc chiến dịch</option>
+            <option value="all">Tất cả nhóm</option>
+            <option value="none">Không thuộc nhóm</option>
             {campaigns.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -488,7 +606,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
           </Button>
           {onCreateCampaign && (
             <Button type="button" variant="secondary" size="sm" onClick={onCreateCampaign} leftIcon={<span>📦</span>} className="shrink-0">
-              Tạo Chiến Dịch
+              Tạo Nhóm
             </Button>
           )}
         </div>
@@ -518,17 +636,17 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                       <span className="text-base">📦</span>
                       <h3 className="text-sm font-extrabold text-slate-900">{c.name}</h3>
                       <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${c.isActive ? "bg-emerald-100 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-600 border-slate-300"}`}>
-                        {c.isActive ? "Chiến dịch đang bật" : "Chiến dịch đang tắt"}
+                        {c.isActive ? "Nhóm đang bật" : "Nhóm đang tắt"}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 mt-0.5">
-                      🗓️ {c.startDate || c.endDate ? `${dmy(c.startDate)} → ${dmy(c.endDate)}` : "Không giới hạn ngày"} · {c.activePromoCount}/{c.promoCount} ưu đãi đang bật
+                      {c.activePromoCount}/{c.promoCount} ưu đãi đang bật
                       {c.description ? ` · ${c.description}` : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                     <button type="button" onClick={() => toggleCampaign(c)} disabled={campaignBusy === c.id} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${c.isActive ? "bg-white text-slate-700 border-slate-300" : "bg-emerald-600 text-white border-emerald-700"}`}>
-                      {c.isActive ? "Tắt chiến dịch" : "Bật chiến dịch"}
+                      {c.isActive ? "Tắt nhóm" : "Bật nhóm"}
                     </button>
                     <button type="button" onClick={() => onCreateNew(c.id)} className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-emerald-800 border-emerald-300">
                       + Ưu đãi
@@ -538,23 +656,24 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                         ✏️ Sửa
                       </button>
                     )}
-                    <button type="button" onClick={() => archiveCampaign(c)} disabled={campaignBusy === c.id} title="Lưu trữ chiến dịch" className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">
+                    <button type="button" onClick={() => archiveCampaign(c)} disabled={campaignBusy === c.id} title="Lưu trữ nhóm" className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">
                       🗄️
                     </button>
                   </div>
                 </div>
               ) : campaigns.length > 0 ? (
-                <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wide">Ưu đãi không thuộc chiến dịch</h3>
+                <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wide">Ưu đãi không thuộc nhóm</h3>
               ) : null}
               {items.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{items.map(renderCard)}</div>
               ) : (
-                <p className="text-[11px] text-slate-500 px-1">Chưa có ưu đãi nào trong chiến dịch này{filteredPromotions.length !== promotions.length ? " (theo bộ lọc)" : ""}.</p>
+                <p className="text-[11px] text-slate-500 px-1">Chưa có ưu đãi nào trong nhóm này{filteredPromotions.length !== promotions.length ? " (theo bộ lọc)" : ""}.</p>
               )}
             </section>
           ))}
         </div>
       )}
+      <ImpactConfirm request={impactReq} onClose={() => setImpactReq(null)} />
     </div>
   );
 };
