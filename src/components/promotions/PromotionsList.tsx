@@ -256,9 +256,11 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     setImpactReq({
       kind: "promotion",
       id: p.id,
-      title: `Gia hạn "${p.name}"`,
-      summary: `Ngày kết thúc: ${p.end_date ? dmy(p.end_date) : "không giới hạn"} → ${dmy(to)}.`,
-      confirmLabel: "Gia hạn",
+      title: p.end_date ? `Gia hạn "${p.name}"` : `Đặt ngày kết thúc cho "${p.name}"`,
+      summary: p.end_date
+        ? `Ngày kết thúc: ${dmy(p.end_date)} → ${dmy(to)}.`
+        : `Ưu đãi đang không giới hạn ngày — sau khi lưu sẽ kết thúc vào ${dmy(to)}.`,
+      confirmLabel: p.end_date ? "Gia hạn" : "Đặt ngày kết thúc",
       onConfirm: async () => {
         const res = await fetch(`/api/promotions/${p.id}`, {
           method: "PUT",
