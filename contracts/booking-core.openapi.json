@@ -180,7 +180,7 @@
         ],
         "properties": {
           "id": { "type": "string" },
-          "propertyId": { "type": "string" },
+          "propertyId": { "type": "string", "description": "Branch the rule was created at — history only since HS-1, pricing ignores it" },
           "name": { "type": "string" },
           "ruleType": { "enum": ["holiday", "extra_guest", "custom_fee", "early_checkin", "late_checkout", "custom"] },
           "calcMethod": { "enum": ["fixed_amount", "percentage"] },
@@ -191,6 +191,7 @@
           "applicableDaysOfWeek": { "type": "array", "items": { "enum": [0, 1, 2, 3, 4, 5, 6] } },
           "applicableBookingTypes": { "type": "array", "items": { "$ref": "#/components/schemas/BookingType" } },
           "applicableRoomClasses": { "type": "array", "items": { "$ref": "#/components/schemas/RoomClass" } },
+          "applicableRoomIds": { "type": "array", "items": { "type": "string" }, "description": "HS-1: optional room scope ('[]' = every room of applicableRoomClasses). A rule is not tied to a branch: classes / rooms decide where it prices." },
           "priority": { "type": "integer" },
           "isActive": { "type": "boolean" },
           "archivedAt": { "$ref": "#/components/schemas/NullableInstant" },
@@ -2966,7 +2967,7 @@
       "get": {
         "operationId": "listSurchargeRules",
         "x-callers": ["admin-bff"],
-        "parameters": [{ "name": "propertyId", "in": "query", "description": "MP-2: one branch; absent or \"all\" = every active branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } }],
+        "parameters": [{ "name": "propertyId", "in": "query", "description": "HS-1: accepted and ignored — surcharge rules are not per branch", "schema": { "type": "string", "pattern": "^[a-z0-9-]{1,64}$|^all$" } }],
         "responses": {
           "200": {
             "description": "Surcharge rules list",

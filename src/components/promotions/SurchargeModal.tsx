@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { BookingType, RoomClass, SurchargeRule } from "@/types";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { clearCache, CACHE_KEY } from "@/lib/localCache";
+import { useRooms } from "@/lib/useRooms";
+import { branchLabel } from "@/lib/roomClasses";
 
 interface SurchargeModalProps {
   isOpen: boolean;
@@ -15,19 +17,12 @@ interface SurchargeModalProps {
   onSaved: () => void;
 }
 
-// MP-3: a surcharge belongs to ONE branch (Booking Core scopes it by property); its classes are that branch's classes.
-const BRANCH_OPTIONS: { id: string; label: string; classes: { id: RoomClass; label: string }[] }[] = [
-  {
-    id: "prop-01",
-    label: "Phan Xích Long",
-    classes: [
-      { id: "haven", label: "Haven (Tối đa 2 khách)" },
-      { id: "signature", label: "Signature (Tối đa 4 khách)" },
-    ],
-  },
-  { id: "prop-02", label: "Cầm Bá Thước", classes: [{ id: "premier", label: "Premier (Tối đa 4 khách)" }] },
+// HS-1: a surcharge covers room classes (and optionally rooms) of any branch — Premier is just another class.
+const ROOM_CLASS_OPTIONS: { id: RoomClass; label: string }[] = [
+  { id: "haven", label: "Haven" },
+  { id: "signature", label: "Signature" },
+  { id: "premier", label: "Premier" },
 ];
-const branchOf = (classes: RoomClass[] | undefined) => (classes?.length && classes.every((c) => c === "premier") ? "prop-02" : "prop-01");
 
 const BOOKING_TYPE_OPTIONS: { id: BookingType; label: string }[] = [
   { id: "hourly", label: "Theo Giờ" },
@@ -64,9 +59,9 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
-  const [roomClasses, setRoomClasses] = useState<RoomClass[]>(["haven", "signature"]);
-  const [branch, setBranch] = useState<string>("prop-01");
-  const ROOM_CLASS_OPTIONS = BRANCH_OPTIONS.find((b) => b.id === branch)?.classes ?? BRANCH_OPTIONS[0]!.classes;
+  const [roomClasses, setRoomClasses] = useState<RoomClass[]>(["haven", "signature", "premier"]);
+  const [roomIds, setRoomIds] = useState<string[]>([]);
+  const rooms = useRooms(isOpen);
   const [bookingTypes, setBookingTypes] = useState<BookingType[]>(["hourly", "overnight", "dayuse", "custom"]);
   const [priority, setPriority] = useState<number | string>(10);
   const [isActive, setIsActive] = useState(true);
@@ -88,8 +83,8 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
       setStartDate(rule.start_date || "");
       setEndDate(rule.end_date || "");
       setDaysOfWeek(rule.applicable_days_of_week || [0, 1, 2, 3, 4, 5, 6]);
-      setRoomClasses(rule.applicable_room_classes || ["haven", "signature"]);
-      setBranch(branchOf(rule.applicable_room_classes));
+      setRoomClasses(rule.applicable_room_classes?.length ? rule.applicable_room_classes : ["haven", "signature", "premier"]);
+      setRoomIds(rule.applicable_room_ids ?? []);
       setBookingTypes(rule.applicable_booking_types || ["hourly", "overnight", "dayuse", "custom"]);
       setPriority(rule.priority ?? 10);
       setIsActive(rule.is_active === 1);
@@ -104,8 +99,8 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
       setStartDate("");
       setEndDate("");
       setDaysOfWeek([0, 1, 2, 3, 4, 5, 6]);
-      setRoomClasses(["haven", "signature"]);
-      setBranch("prop-01");
+      setRoomClasses(["haven", "signature", "premier"]);
+      setRoomIds([]);
       setBookingTypes(["hourly", "overnight", "dayuse", "custom"]);
       setPriority(10);
       setIsActive(true);
@@ -119,10 +114,25 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
   };
 
   const toggleRoomClass = (rc: RoomClass) => {
+    // deselecting a class drops its rooms from the room selection
+    if (roomClasses.includes(rc) && roomClasses.length > 1) {
+      setRoomIds((prev) => prev.filter((id) => rooms.find((r) => r.id === id)?.room_class !== rc));
+    }
     setRoomClasses((prev) =>
       prev.includes(rc) ? (prev.length > 1 ? prev.filter((r) => r !== rc) : prev) : [...prev, rc]
     );
   };
+
+  // HS-1: rooms of the selected classes, grouped by branch
+  const roomGroups = useMemo(() => {
+    const groups = new Map<string, typeof rooms>();
+    for (const r of rooms) {
+      if (!roomClasses.includes(r.room_class)) continue;
+      const key = r.property_id ?? "";
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    return [...groups.entries()];
+  }, [rooms, roomClasses]);
 
   const toggleBookingType = (bt: BookingType) => {
     setBookingTypes((prev) =>
@@ -132,8 +142,8 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !code.trim()) {
-      toast.warning("Vui lòng nhập đầy đủ Tên và Mã quy tắc phụ thu.", "Thiếu thông tin");
+    if (!name.trim()) {
+      toast.warning("Vui lòng nhập Tên quy tắc phụ thu.", "Thiếu thông tin");
       return;
     }
 
@@ -150,8 +160,12 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
         start_date: startDate || null,
         end_date: endDate || null,
         applicable_days_of_week: daysOfWeek,
-        applicable_room_classes: roomClasses,
-        ...(rule ? {} : { property_id: branch }),
+        // HS-1: all three classes = every class; rooms only within the chosen classes
+        applicable_room_classes: roomClasses.length === ROOM_CLASS_OPTIONS.length ? [] : roomClasses,
+        applicable_room_ids: roomIds.filter((id) => {
+          const room = rooms.find((r) => r.id === id);
+          return !room || roomClasses.includes(room.room_class);
+        }),
         applicable_booking_types: bookingTypes,
         priority: Number(priority) || 0,
         is_active: isActive ? 1 : 0,
@@ -196,22 +210,13 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
       maxWidth="2xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-slate-800">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
+        <div>
+          <div>
             <Input
-              label="Tên Quy Tắc Phụ Thu *"
+              label="Tên quy tắc phụ thu"
               placeholder="VD: Phụ thu Lễ Quốc Khánh 2/9 (+25%)"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-          <div>
-            <Input
-              label="Mã Quy Tắc (Code) *"
-              placeholder="VD: HOLIDAY_2_9"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))}
               required
             />
           </div>
@@ -228,7 +233,7 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
                 if (v === "extra_guest") {
                   setCalcMode("fixed_amount");
                   setUnitScope("per_guest_night");
-                  setRoomClasses(branch === "prop-02" ? ["premier"] : ["signature"]);
+                  setRoomClasses(["signature", "premier"]);
                   setAmount(150000);
                 } else if (v === "holiday") {
                   setCalcMode("percentage");
@@ -267,6 +272,11 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
               className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-amber-900"
               required
             />
+            {surchargeType === "holiday" && Number(amount) === 0 ? (
+              <p className="mt-1 text-[11px] text-amber-800">
+                0 = ngày Lễ tính giá gốc: không phụ thu; ưu đãi đã chọn &ldquo;không áp dụng ngày Lễ&rdquo; sẽ không giảm vào ngày này.
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -361,23 +371,6 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
         {/* Room Classes & Booking Types */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-slate-700 block">Chi nhánh:</label>
-            <select
-              value={branch}
-              disabled={!!rule}
-              onChange={(e) => {
-                const b = e.target.value;
-                setBranch(b);
-                setRoomClasses((BRANCH_OPTIONS.find((x) => x.id === b)?.classes ?? []).map((c) => c.id));
-              }}
-              className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-900 disabled:bg-slate-100"
-            >
-              {BRANCH_OPTIONS.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
             <label className="text-xs font-bold text-slate-700 block">Hạng phòng áp dụng:</label>
             <div className="flex gap-2">
               {ROOM_CLASS_OPTIONS.map((rc) => {
@@ -398,6 +391,39 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
                 );
               })}
             </div>
+            {/* HS-1: optional rooms — none selected = every room of the selected classes */}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <label className="text-xs font-bold text-slate-700 block">Phòng áp dụng:</label>
+              {roomIds.length > 0 ? (
+                <button type="button" onClick={() => setRoomIds([])} className="text-[11px] font-bold text-slate-500 hover:text-slate-800">
+                  Bỏ chọn phòng
+                </button>
+              ) : null}
+            </div>
+            {roomIds.length === 0 ? <p className="text-[11px] text-slate-500">Tất cả phòng của hạng đã chọn</p> : null}
+            {roomGroups.map(([propertyId, groupRooms]) => (
+              <div key={propertyId} className="space-y-1">
+                {propertyId ? <p className="text-[11px] font-semibold text-slate-500">{branchLabel(propertyId)}</p> : null}
+                <div className="flex flex-wrap gap-1.5">
+                  {groupRooms.map((r) => {
+                    const selected = roomIds.includes(r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setRoomIds((prev) => (prev.includes(r.id) ? prev.filter((x) => x !== r.id) : [...prev, r.id]))}
+                        className={`py-1.5 px-2.5 rounded-lg border text-xs font-bold ${
+                          selected ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {r.room_number}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="space-y-1.5">

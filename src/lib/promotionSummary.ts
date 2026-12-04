@@ -73,7 +73,7 @@ export function promotionSummary(p: PromotionDraft): string {
   const ex = exclusionSummary(p.exclusionRules);
   if (ex) parts.push(`không giảm ${ex}`);
   if (p.blackoutDates.length) parts.push(`trừ ${p.blackoutDates.length} ngày cao điểm`);
-  if (!p.isStackableWithHoliday) parts.push("ngày Lễ giá chuẩn");
+  if (!p.isStackableWithHoliday) parts.push("không áp dụng ngày Lễ");
   if (p.minNights > 1) parts.push(`từ ${p.minNights} đêm`);
   parts.push(p.isStackable ? "cộng dồn với ưu đãi cộng dồn khác" : "không cộng dồn");
   parts.push(p.isPublic ? "tự áp cho khách (web, AI)" : "chỉ áp khi nhập mã / nhân viên chọn");
