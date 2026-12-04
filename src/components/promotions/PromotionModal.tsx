@@ -507,7 +507,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             </select>
           </div>
           <p className="text-[11px] text-slate-500 sm:pt-6">
-            Chiến dịch gom các ưu đãi cùng đợt, bật/tắt một lần; chiến dịch "hiển thị cho khách" là thẻ ưu đãi trên landing, điều khoản được liệt kê tự động từ ưu đãi này. Ngày áp dụng đặt ở từng ưu đãi.
+            Chiến dịch gom các ưu đãi cùng đợt, bật/tắt một lần; chiến dịch “hiện trên landing” là thẻ ưu đãi trên landing, điều khoản được liệt kê tự động từ ưu đãi này. Ngày áp dụng đặt ở từng ưu đãi.
           </p>
         </div>
 
