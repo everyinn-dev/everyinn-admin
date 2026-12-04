@@ -87,7 +87,7 @@ export function ImpactConfirm({ request, onClose }: { request: ImpactRequest | n
               </ul>
               {impact.promotions && impact.promotions.length > 0 && (
                 <div>
-                  <p className="font-bold text-slate-700">Ưu đãi trong nhóm ({impact.promotions.length}):</p>
+                  <p className="font-bold text-slate-700">Ưu đãi trong chiến dịch ({impact.promotions.length}):</p>
                   <ul className="list-disc pl-5">
                     {impact.promotions.map((p) => (
                       <li key={p.id}>

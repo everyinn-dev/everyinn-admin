@@ -23,6 +23,7 @@ export default function PromotionsPage() {
   const [categories, setCategories] = useState<PromotionCategory[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
   const [campaigns, setCampaigns] = useState<PromotionCampaign[]>([]);
+  const [unlistedPublic, setUnlistedPublic] = useState<{ id: string; name: string }[]>([]);
   const [campaignModalOpen, setCampaignModalOpen] = useState(false);
   const [selectedCampaign, setSelectedCampaign] = useState<PromotionCampaign | null>(null);
   const [newPromoCampaignId, setNewPromoCampaignId] = useState<string | null>(null);
@@ -50,8 +51,9 @@ export default function PromotionsPage() {
         fetch("/api/promotions/campaigns"),
       ]);
       if (campRes.ok) {
-        const campData = (await campRes.json()) as { campaigns?: PromotionCampaign[] };
+        const campData = (await campRes.json()) as { campaigns?: PromotionCampaign[]; unlistedPublicPromotions?: { id: string; name: string }[] };
         setCampaigns(campData.campaigns || []);
+        setUnlistedPublic(campData.unlistedPublicPromotions || []);
       }
 
       if (catRes.ok) {
@@ -163,7 +165,7 @@ export default function PromotionsPage() {
               Đang chạy hôm nay
             </span>
             <div className="text-2xl font-black text-emerald-800 font-mono mt-1">{activePromos}</div>
-            <span className="text-[11px] text-emerald-600 font-medium">Bật, trong thời hạn, nhóm đang bật</span>
+            <span className="text-[11px] text-emerald-600 font-medium">Bật, trong thời hạn, chiến dịch đang bật</span>
           </div>
 
           <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50 to-white border border-amber-200 shadow-xs">
@@ -194,6 +196,7 @@ export default function PromotionsPage() {
               promotions={promotions}
               categories={categories}
               campaigns={campaigns}
+              unlistedPublicPromotions={unlistedPublic}
               loading={loading}
               onRefresh={loadData}
               onEdit={(p) => {
@@ -265,7 +268,15 @@ export default function PromotionsPage() {
           onSaved={loadData}
         />
 
-        <CampaignModal isOpen={campaignModalOpen} onClose={() => setCampaignModalOpen(false)} campaign={selectedCampaign} onSaved={loadData} />
+        <CampaignModal
+          isOpen={campaignModalOpen}
+          onClose={() => setCampaignModalOpen(false)}
+          campaign={selectedCampaign ? (campaigns.find((c) => c.id === selectedCampaign.id) ?? selectedCampaign) : null}
+          onSaved={(saved) => {
+            if (saved) setSelectedCampaign(saved);
+            loadData();
+          }}
+        />
 
         <CategoryModal
           isOpen={catModalOpen}
