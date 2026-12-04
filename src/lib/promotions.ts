@@ -5,6 +5,11 @@ import type {
 } from "@/types/promotions";
 import { getLogicalStayDate } from "./pricing.ts";
 
+const DAY_LABEL: Record<number, string> = { 0: "CN", 1: "T2", 2: "T3", 3: "T4", 4: "T5", 5: "T6", 6: "T7" };
+const TYPE_LABEL: Record<string, string> = { hourly: "Combo giờ", overnight: "Qua đêm", dayuse: "Theo ngày", custom: "Tuỳ chỉnh" };
+/** 0 = Sunday … 6 = Saturday of a YYYY-MM-DD date (timezone-free). */
+const weekdayOf = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay();
+
 function formatYmdLocal(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -136,7 +141,7 @@ export function evaluatePromotion(
   // RP-6: a multi-night day stay is judged night by night (Core 'promo_nightly'): one covered night is enough, and the
   // discount covers only those nights. Date range / blackout / weekday / holiday checks then apply per night.
   const stayNights = nightsOfStay(checkinDateStr, ctx);
-  const coveredNights = stayNights.length > 1 ? stayNights.filter((d) => nightCovered(promo, d)) : [];
+  const coveredNights = stayNights.length > 1 ? stayNights.filter((d) => nightCovered(promo, d, ctx.bookingType)) : [];
   const covered = coveredNights.length > 0;
   if (!covered && promo.start_date && checkinDateStr < promo.start_date) {
     return {
@@ -210,24 +215,25 @@ export function evaluatePromotion(
     };
   }
 
-  // 8. Check day of week (0 = Sunday .. 6 = Saturday)
-  const dayOfWeek = new Date(`${checkinDateStr}T00:00:00`).getDay();
+  // 8. Check day of week (0 = Sunday .. 6 = Saturday) — NW-1: the NIGHT's weekday (an overnight check-in at
+  // 00:00–05:59 Saturday is Friday night), exactly like Booking Core
+  const dayOfWeek = weekdayOf(checkinDateStr);
+  const excluded = promo.exclusion_rules?.find((r) => r.days.includes(dayOfWeek) && r.bookingTypes.includes(ctx.bookingType));
+  if (!covered && excluded) {
+    return {
+      eligible: false,
+      reason: `Không áp dụng ${TYPE_LABEL[ctx.bookingType] ?? ctx.bookingType} vào ${DAY_LABEL[dayOfWeek]}.`,
+      discountAmount: 0,
+      finalPrice: basePrice,
+    };
+  }
   const applicableDays = promo.applicable_days_of_week || [];
   if (
     !covered &&
     applicableDays.length > 0 &&
     !applicableDays.includes(dayOfWeek)
   ) {
-    const dayLabels: Record<number, string> = {
-      0: "CN",
-      1: "T2",
-      2: "T3",
-      3: "T4",
-      4: "T5",
-      5: "T6",
-      6: "T7",
-    };
-    const allowedDays = applicableDays.map((d) => dayLabels[d]).join(", ");
+    const allowedDays = applicableDays.map((d) => DAY_LABEL[d]).join(", ");
     return {
       eligible: false,
       reason: `Chỉ áp dụng các ngày: ${allowedDays}.`,
@@ -268,10 +274,12 @@ function nightsOfStay(first: string, ctx: PromotionEvaluationContext): string[] 
 }
 
 /** RP-6: one night inside the dates, on an allowed weekday and not a blackout date. */
-function nightCovered(promo: Promotion, date: string): boolean {
+function nightCovered(promo: Promotion, date: string, bookingType: PromotionEvaluationContext["bookingType"]): boolean {
   if (promo.start_date && date < promo.start_date) return false;
   if (promo.end_date && date > promo.end_date) return false;
   if (promo.blackout_dates?.includes(date)) return false;
+  const dow = weekdayOf(date);
+  if (promo.exclusion_rules?.some((r) => r.days.includes(dow) && r.bookingTypes.includes(bookingType))) return false;
   const days = promo.applicable_days_of_week || [];
-  return days.length === 0 || days.includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+  return days.length === 0 || days.includes(dow);
 }

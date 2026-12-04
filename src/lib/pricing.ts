@@ -54,11 +54,10 @@ function formatYmdLocal(d: Date): string {
  * Nếu khách check-in lúc 00:00–05:59 sáng ngày D, tính thuộc đêm lưu trú (Stay Date) ngày D-1.
  */
 export function getLogicalStayDate(checkinAt: Date, bookingType: BookingType): string {
-  const d = new Date(checkinAt.getTime());
-  if (bookingType === "overnight" && d.getHours() >= 0 && d.getHours() < 6) {
-    d.setDate(d.getDate() - 1);
-  }
-  return formatYmdLocal(d);
+  // NW-1: always Vietnam time (UTC+7), whatever the staff device's timezone — same as Booking Core stayBusinessDates
+  const vn = new Date(checkinAt.getTime() + 7 * 3600_000);
+  if (bookingType === "overnight" && vn.getUTCHours() < 6) vn.setUTCDate(vn.getUTCDate() - 1);
+  return vn.toISOString().slice(0, 10);
 }
 
 export function enumerateStayDates(
