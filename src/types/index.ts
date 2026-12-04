@@ -122,6 +122,8 @@ export interface SurchargeRule {
   end_date: string | null;
   applicable_days_of_week: number[];
   applicable_room_classes: RoomClass[];
+  /** HS-1: optional room scope ([] = every room of the classes) */
+  applicable_room_ids?: string[];
   applicable_booking_types: BookingType[];
   priority: number;
   is_active: number;

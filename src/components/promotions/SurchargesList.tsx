@@ -118,7 +118,11 @@ export const SurchargesList: React.FC<SurchargesListProps> = ({
                   (Ưu tiên: {rule.priority})
                 </div>
                 <div>
-                  🏨 Hạng phòng: <strong>{rule.applicable_room_classes.join(", ").toUpperCase()}</strong>
+                  🏨 Hạng phòng:{" "}
+                  <strong>
+                    {rule.applicable_room_classes.length >= 3 ? "Mọi hạng phòng" : rule.applicable_room_classes.join(", ").toUpperCase()}
+                  </strong>
+                  {rule.applicable_room_ids?.length ? ` · ${rule.applicable_room_ids.length} phòng` : ""}
                 </div>
               </div>
             </div>

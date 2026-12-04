@@ -145,15 +145,22 @@ export interface CoreRateRule {
 
 export type CorePricingRuleDto = CoreRateRule;
 
+/** Booking Core SurchargeRule (contracts/booking-core.openapi.json). Legacy names kept optional for old mocks. */
 export interface CoreSurchargeRuleDto {
   id: string;
-  code: string;
+  code?: string;
   name: string;
-  surchargeType: "holiday" | "extra_guest" | "custom_fee";
-  calcMode: "percentage" | "fixed_amount";
+  propertyId?: string;
+  ruleType?: "holiday" | "extra_guest" | "custom_fee" | "early_checkin" | "late_checkout" | "custom";
+  calcMethod?: "percentage" | "fixed_amount";
+  chargeUnit?: "per_night" | "per_stay" | "per_guest_night" | "per_guest_stay";
+  surchargeType?: "holiday" | "extra_guest" | "custom_fee";
+  calcMode?: "percentage" | "fixed_amount";
   amount: number;
-  unitScope: "per_night" | "per_guest_night" | "per_booking";
-  guestThreshold: number;
+  unitScope?: "per_night" | "per_guest_night" | "per_booking";
+  guestThreshold?: number;
+  /** HS-1: optional room scope ([] = every room of applicableRoomClasses) */
+  applicableRoomIds?: string[];
   startDate: string | null;
   endDate: string | null;
   applicableDaysOfWeek: number[];
@@ -323,20 +330,30 @@ export function toLegacyRoomPricingRules(catalog: CoreCatalog, propertyId = "eve
   return out;
 }
 
+/** HS-1: Core chargeUnit → legacy unit_scope (same table as src/lib/surchargeFields.ts). */
+const UNIT_FROM_CORE: Record<string, "per_night" | "per_guest_night" | "per_booking"> = {
+  per_night: "per_night",
+  per_guest_night: "per_guest_night",
+  per_stay: "per_booking",
+  per_guest_stay: "per_guest_night",
+};
+
 export function toLegacySurchargeRule(s: CoreSurchargeRuleDto): SurchargeRule {
   return {
     id: s.id,
-    code: s.code,
+    code: s.code ?? "",
     name: s.name,
-    surcharge_type: s.surchargeType,
-    calc_mode: s.calcMode,
+    surcharge_type: (s.ruleType ?? s.surchargeType ?? "custom_fee") as SurchargeRule["surcharge_type"],
+    calc_mode: s.calcMethod ?? s.calcMode ?? "percentage",
     amount: s.amount,
-    unit_scope: s.unitScope,
-    guest_threshold: s.guestThreshold,
+    unit_scope: s.chargeUnit ? (UNIT_FROM_CORE[s.chargeUnit] ?? "per_night") : (s.unitScope ?? "per_night"),
+    guest_threshold: s.guestThreshold ?? 2,
     start_date: s.startDate,
     end_date: s.endDate,
     applicable_days_of_week: s.applicableDaysOfWeek || [0, 1, 2, 3, 4, 5, 6],
-    applicable_room_classes: s.applicableRoomClasses || ["haven", "signature", "premier"],
+    // HS-1: [] = every class (any branch)
+    applicable_room_classes: s.applicableRoomClasses?.length ? s.applicableRoomClasses : ["haven", "signature", "premier"],
+    applicable_room_ids: s.applicableRoomIds ?? [],
     applicable_booking_types: s.applicableBookingTypes || ["hourly", "overnight", "dayuse", "custom"],
     priority: s.priority ?? 0,
     is_active: s.isActive ? 1 : 0,

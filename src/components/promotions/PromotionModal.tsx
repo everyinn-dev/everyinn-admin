@@ -129,7 +129,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   const [bookingWindowStart, setBookingWindowStart] = useState("");
   const [bookingWindowEnd, setBookingWindowEnd] = useState("");
   const [blackoutDates, setBlackoutDates] = useState<string[]>([]);
-  const [isStackableWithHoliday, setIsStackableWithHoliday] = useState(false);
+  const [isStackableWithHoliday, setIsStackableWithHoliday] = useState(true);
   // PC-1
   const [campaignId, setCampaignId] = useState<string>("");
   const [isStackable, setIsStackable] = useState(false);
@@ -198,7 +198,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setBookingWindowStart("");
       setBookingWindowEnd("");
       setBlackoutDates([]);
-      setIsStackableWithHoliday(false); // policy: holidays are list price
+      setIsStackableWithHoliday(true); // HS-1 (owner 2026-12-05): a promotion applies on holidays unless it excludes them
       setCampaignId(defaultCampaignId || "");
       setIsStackable(false);
       setExclusionRules([]);
@@ -895,11 +895,16 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 pt-1">
             <input
               type="checkbox"
-              checked={isStackableWithHoliday}
-              onChange={(e) => setIsStackableWithHoliday(e.target.checked)}
+              checked={!isStackableWithHoliday}
+              onChange={(e) => setIsStackableWithHoliday(!e.target.checked)}
               className="w-4 h-4 rounded text-emerald-600"
             />
-            <span>Cho phép áp dụng đồng thời trong ngày có Phụ thu Lễ/Tết (chỉ giảm trên giá cơ bản)</span>
+            <span>
+              Không áp dụng vào ngày Lễ
+              <span className="block font-normal text-slate-500">
+                Bỏ trống = ngày Lễ vẫn được giảm (phụ thu Lễ vẫn tính, ưu đãi chỉ giảm trên giá phòng). Chọn = ngày Lễ tính giá Lễ hoặc giá gốc, không giảm.
+              </span>
+            </span>
           </label>
 
           <label className="flex items-start gap-2 cursor-pointer rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-xs text-slate-700">

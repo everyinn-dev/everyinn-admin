@@ -11,14 +11,14 @@ import { daysLabel, promotionSummary, promotionWarnings } from "../src/lib/promo
 
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-test("#1 new promotion: no silent 100.000đ cap; #4 Premier preselected; #5 holiday stacking off", () => {
+test("#1 new promotion: no silent 100.000đ cap; #4 Premier preselected; #5 holiday: applies unless excluded (HS-1)", () => {
   const modal = src("src/components/promotions/PromotionModal.tsx");
   assert.doesNotMatch(modal, /setMaxDiscountAmount\(100000\)/);
   assert.match(modal, /setMaxDiscountAmount\(""\)/);
   assert.match(modal, /const ALL_CLASSES: RoomClass\[\] = \["haven", "signature", "premier"\]/);
   assert.match(modal, /useState<RoomClass\[\]>\(ALL_CLASSES\)/);
-  assert.match(modal, /useState\(false\);\n  \/\/ PC-1/); // isStackableWithHoliday default
-  assert.match(modal, /setIsStackableWithHoliday\(false\); \/\/ policy/);
+  assert.match(modal, /isStackableWithHoliday, setIsStackableWithHoliday\] = useState\(true\)/); // HS-1 default
+  assert.match(modal, /setIsStackableWithHoliday\(true\); \/\/ HS-1/);
 });
 
 test("#7 dates always visible, seasonal needs an end date; #9 real room sizes", () => {
@@ -117,7 +117,7 @@ test("PC-2 summary reads the owner's example back in one sentence", () => {
   assert.equal(daysLabel([1, 3]), "T2, T4");
   assert.equal(
     promotionSummary(noel),
-    "Giảm 15% mọi hạng phòng, mọi hình thức, CN–T6, đến hết 14/12/2026; không giảm CN: Combo giờ · T6: Theo ngày; ngày Lễ giá chuẩn; không cộng dồn; tự áp cho khách (web, AI).",
+    "Giảm 15% mọi hạng phòng, mọi hình thức, CN–T6, đến hết 14/12/2026; không giảm CN: Combo giờ · T6: Theo ngày; không áp dụng ngày Lễ; không cộng dồn; tự áp cho khách (web, AI).",
   );
 });
 
@@ -160,4 +160,26 @@ test("PC-3 campaign = the guest promotion card: title, content lines, public swi
   assert.match(src("src/app/api/promotions/campaigns/route.ts"), /unlistedPublicPromotions/);
   const list = src("src/components/promotions/PromotionsList.tsx");
   for (const k of ["🌐 Hiện trên landing", "cảnh báo nội dung", "chưa có trên thẻ ưu đãi của landing"]) assert.ok(list.includes(k), k);
+});
+
+test("HS-1: surcharge BFF speaks Core field names; classes/rooms of any branch; promo excludes holidays only when asked", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { coreSurchargeBody } = await import("../src/lib/surchargeFields.ts");
+  const full = coreSurchargeBody({ name: " Tết ", surcharge_type: "holiday", calc_mode: "percentage", amount: "0", unit_scope: "per_booking", applicable_room_classes: [], applicable_room_ids: ["premier-pre01"], code: "X" }, false);
+  assert.equal(full.ruleType, "holiday");
+  assert.equal(full.calcMethod, "percentage");
+  assert.equal(full.chargeUnit, "per_stay");
+  assert.equal(full.amount, 0);
+  assert.equal(full.name, "Tết");
+  assert.deepEqual(full.applicableRoomIds, ["premier-pre01"]);
+  assert.equal("code" in full, false);
+  assert.equal("propertyId" in full, false);
+  const patch = coreSurchargeBody({ amount: 20, expectedVersion: 3 }, true);
+  assert.deepEqual(patch, { amount: 20, expectedVersion: 3 });
+
+  const modal = readFileSync(new URL("../src/components/promotions/SurchargeModal.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(modal, /Chi nhánh:|BRANCH_OPTIONS|property_id: branch/);
+  assert.match(modal, /applicable_room_ids/);
+  const promo = readFileSync(new URL("../src/components/promotions/PromotionModal.tsx", import.meta.url), "utf8");
+  assert.match(promo, /Không áp dụng vào ngày Lễ/);
 });
