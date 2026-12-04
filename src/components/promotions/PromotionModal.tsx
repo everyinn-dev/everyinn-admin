@@ -492,13 +492,13 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
         {/* PC-1: campaign (Admin grouping; never shown to guests) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
           <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Nhóm ưu đãi</label>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">Chiến dịch</label>
             <select
               value={campaignId}
               onChange={(e) => setCampaignId(e.target.value)}
               className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2.5 text-xs font-bold text-slate-900 shadow-xs focus:outline-none focus:border-emerald-600"
             >
-              <option value="">— Không thuộc nhóm —</option>
+              <option value="">— Không thuộc chiến dịch —</option>
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.isActive ? "🟢" : "⏸️"} {c.name}
@@ -507,7 +507,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             </select>
           </div>
           <p className="text-[11px] text-slate-500 sm:pt-6">
-            Nhóm chỉ dùng nội bộ để gom ưu đãi và bật/tắt cả nhóm một lần. Ngày áp dụng đặt ở từng ưu đãi.
+            Chiến dịch gom các ưu đãi cùng đợt, bật/tắt một lần; chiến dịch "hiển thị cho khách" là thẻ ưu đãi trên landing, điều khoản được liệt kê tự động từ ưu đãi này. Ngày áp dụng đặt ở từng ưu đãi.
           </p>
         </div>
 
@@ -655,7 +655,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
           </div>
           <p className="text-[11px] text-amber-800 font-medium">
             {!startDate && !endDate ? "✨ Áp dụng không giới hạn ngày." : `Áp dụng ${startDate ? `từ ${startDate.split("-").reverse().join("/")}` : ""} ${endDate ? `đến hết ${endDate.split("-").reverse().join("/")}` : "không có ngày kết thúc"}.`}
-            {campaignOf ? ` Thuộc nhóm "${campaignOf.name}"${campaignOf.isActive ? "" : " (nhóm đang tắt — ưu đãi chưa áp dụng)"}.` : ""}
+            {campaignOf ? ` Thuộc chiến dịch "${campaignOf.name}"${campaignOf.isActive ? "" : " (chiến dịch đang tắt — ưu đãi chưa áp dụng)"}.` : ""}
           </p>
 
           {/* Days of week */}

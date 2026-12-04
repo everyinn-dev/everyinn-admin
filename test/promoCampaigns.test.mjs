@@ -87,7 +87,7 @@ test("list page: sandbox, stack order and campaign grouping are wired to Core ro
   assert.match(src("src/app/api/promotions/preview/route.ts"), /"\/internal\/v1\/promotions\/preview"/);
   assert.match(src("src/app/api/promotions/stack-order/route.ts"), /bookingCore\.put/);
   assert.match(src("src/app/api/promotions/campaigns/route.ts"), /"\/internal\/v1\/promotion-campaigns"/);
-  assert.match(src("src/components/promotions/PromotionsList.tsx"), /Ưu đãi không thuộc nhóm/);
+  assert.match(src("src/components/promotions/PromotionsList.tsx"), /Ưu đãi không thuộc chiến dịch/);
 });
 
 // ── PC-2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -136,7 +136,7 @@ test("PC-2 warnings: past end date and full exclusion block saving; overlapping 
 
 test("PC-2 groups have no dates; every switch / extend / archive / edit goes through the impact dialog", () => {
   const camp = src("src/components/promotions/CampaignModal.tsx");
-  assert.doesNotMatch(camp, /type="date"|startDate|endDate/);
+  assert.doesNotMatch(camp, /type="date"|startDate/); // PC-3: display.endDate is read-only ("đến hết …" from the promotions)
   const list = src("src/components/promotions/PromotionsList.tsx");
   for (const k of ["handleToggleActive = (p: Promotion) =>\n    setImpactReq", "const handleDelete = (p: Promotion) =>\n    setImpactReq", "const toggleCampaign = (c: PromotionCampaign) =>\n    setImpactReq", "const archiveCampaign = (c: PromotionCampaign) =>\n    setImpactReq", "const askExtend"]) {
     assert.ok(list.includes(k.replace(/\\n/g, "\n")), k);
@@ -147,4 +147,17 @@ test("PC-2 groups have no dates; every switch / extend / archive / edit goes thr
   assert.match(modal, /if \(promotion\) \{\n      \/\/ PC-2: editing a live promotion → show what the change touches first/);
   assert.match(modal, /setName\(promotion \? src\.name \|\| "" : `\$\{src\.name\} \(bản sao\)`\)/);
   assert.match(src("src/app/api/promotions/[id]/impact/route.ts"), /\/impact`/);
+});
+
+// ── PC-3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+test("PC-3 campaign = the guest promotion card: title, content lines, public switch; terms + warnings come from Core", async () => {
+  const camp = src("src/components/promotions/CampaignModal.tsx");
+  for (const k of ["contentLines: cleanLines", "isPublic,", "Hiện trên landing", "Dùng nội dung gợi ý", "Điều khoản chi tiết (tự động)", "display.promotions.map", "campaign!.warnings!.map", "MAX_LINES = 6", "MAX_LEN = 120"]) assert.ok(camp.includes(k), k);
+  const { campaignDisplayFields } = await import("../src/lib/campaignFields.ts");
+  assert.deepEqual(campaignDisplayFields({ contentLines: ["a", 2], isPublic: 1, sortOrder: "5", name: "x" }), { contentLines: ["a", "2"], isPublic: true, sortOrder: 5 });
+  assert.deepEqual(campaignDisplayFields({ name: "x" }), {});
+  for (const route of ["src/app/api/promotions/campaigns/route.ts", "src/app/api/promotions/campaigns/[id]/route.ts"]) assert.match(src(route), /campaignDisplayFields\(body\)/);
+  assert.match(src("src/app/api/promotions/campaigns/route.ts"), /unlistedPublicPromotions/);
+  const list = src("src/components/promotions/PromotionsList.tsx");
+  for (const k of ["🌐 Hiện trên landing", "cảnh báo nội dung", "chưa có trên thẻ ưu đãi của landing"]) assert.ok(list.includes(k), k);
 });

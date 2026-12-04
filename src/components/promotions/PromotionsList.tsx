@@ -14,6 +14,8 @@ interface PromotionsListProps {
   categories: PromotionCategory[];
   /** PC-1: Admin campaigns (not archived) */
   campaigns?: PromotionCampaign[];
+  /** PC-3: live public promotions on no public campaign card (guests get them, the landing does not advertise them) */
+  unlistedPublicPromotions?: { id: string; name: string }[];
   loading: boolean;
   onRefresh: () => void;
   onEdit: (promotion: Promotion) => void;
@@ -53,6 +55,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
   promotions,
   categories,
   campaigns = [],
+  unlistedPublicPromotions = [],
   loading,
   onRefresh,
   onEdit,
@@ -198,9 +201,9 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     setImpactReq({
       kind: "group",
       id: c.id,
-      title: c.isActive ? `Tắt nhóm "${c.name}"` : `Bật nhóm "${c.name}"`,
-      summary: c.isActive ? "Mọi ưu đãi trong nhóm ngừng áp dụng (từng ưu đãi giữ nguyên cài đặt riêng)." : "Các ưu đãi đang bật trong nhóm áp dụng lại.",
-      confirmLabel: c.isActive ? "Tắt nhóm" : "Bật nhóm",
+      title: c.isActive ? `Tắt chiến dịch "${c.name}"` : `Bật chiến dịch "${c.name}"`,
+      summary: c.isActive ? "Mọi ưu đãi trong chiến dịch ngừng áp dụng và thẻ ưu đãi rời landing (từng ưu đãi giữ nguyên cài đặt riêng)." : "Các ưu đãi đang bật trong chiến dịch áp dụng lại.",
+      confirmLabel: c.isActive ? "Tắt chiến dịch" : "Bật chiến dịch",
       danger: c.isActive,
       onConfirm: () => doToggleCampaign(c),
     });
@@ -214,8 +217,8 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
         body: JSON.stringify({ version: c.version, isActive: !c.isActive }),
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Không đổi được trạng thái nhóm.");
-      toast.success(c.isActive ? `Đã tắt nhóm "${c.name}" — các ưu đãi bên trong ngừng áp dụng.` : `Đã bật nhóm "${c.name}".`, "Cập nhật thành công");
+      if (!res.ok) throw new Error(data.error || "Không đổi được trạng thái chiến dịch.");
+      toast.success(c.isActive ? `Đã tắt chiến dịch "${c.name}" — các ưu đãi bên trong ngừng áp dụng.` : `Đã bật chiến dịch "${c.name}".`, "Cập nhật thành công");
       onRefresh();
     } catch (err: any) {
       toast.error(err.message, "Lỗi");
@@ -228,9 +231,9 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
     setImpactReq({
       kind: "group",
       id: c.id,
-      title: `Lưu trữ nhóm "${c.name}"`,
-      summary: `${c.promoCount} ưu đãi trong nhóm sẽ ngừng áp dụng (vẫn giữ lịch sử).`,
-      confirmLabel: "Lưu trữ nhóm",
+      title: `Lưu trữ chiến dịch "${c.name}"`,
+      summary: `${c.promoCount} ưu đãi trong chiến dịch sẽ ngừng áp dụng (vẫn giữ lịch sử).`,
+      confirmLabel: "Lưu trữ chiến dịch",
       danger: true,
       onConfirm: () => doArchiveCampaign(c),
     });
@@ -240,8 +243,8 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
       setCampaignBusy(c.id);
       const res = await fetch(`/api/promotions/campaigns/${c.id}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: c.version }) });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(data.error || "Không lưu trữ được nhóm.");
-      toast.success(`Đã lưu trữ nhóm "${c.name}".`, "Đã lưu trữ");
+      if (!res.ok) throw new Error(data.error || "Không lưu trữ được chiến dịch.");
+      toast.success(`Đã lưu trữ chiến dịch "${c.name}".`, "Đã lưu trữ");
       onRefresh();
     } catch (err: any) {
       toast.error(err.message, "Lỗi");
@@ -574,8 +577,8 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
             onChange={(e) => setSelectedCampaign(e.target.value)}
             className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:border-emerald-600"
           >
-            <option value="all">Tất cả nhóm</option>
-            <option value="none">Không thuộc nhóm</option>
+            <option value="all">Tất cả chiến dịch</option>
+            <option value="none">Không thuộc chiến dịch</option>
             {campaigns.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -608,7 +611,7 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
           </Button>
           {onCreateCampaign && (
             <Button type="button" variant="secondary" size="sm" onClick={onCreateCampaign} leftIcon={<span>📦</span>} className="shrink-0">
-              Tạo Nhóm
+              Tạo Chiến dịch
             </Button>
           )}
         </div>
@@ -629,6 +632,11 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
         </div>
       ) : (
         <div className="space-y-6">
+          {unlistedPublicPromotions.length > 0 && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] text-amber-900">
+              <b>{unlistedPublicPromotions.length} ưu đãi công khai chưa có trên thẻ ưu đãi của landing:</b> {unlistedPublicPromotions.map((p) => `“${p.name}”`).join(", ")}. Khách vẫn được giảm khi đặt phòng nhưng không thấy quảng bá — thêm vào một chiến dịch đang “Hiện trên landing” nếu muốn khách thấy.
+            </div>
+          )}
           {groups.map(({ campaign: c, items }) => (
             <section key={c?.id ?? "none"} className="space-y-3">
               {c ? (
@@ -638,17 +646,32 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                       <span className="text-base">📦</span>
                       <h3 className="text-sm font-extrabold text-slate-900">{c.name}</h3>
                       <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${c.isActive ? "bg-emerald-100 text-emerald-800 border-emerald-300" : "bg-slate-100 text-slate-600 border-slate-300"}`}>
-                        {c.isActive ? "Nhóm đang bật" : "Nhóm đang tắt"}
+                        {c.isActive ? "Chiến dịch đang bật" : "Chiến dịch đang tắt"}
+                      </span>
+                      {/* PC-3: a public campaign is the guest promotion card */}
+                      <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${c.isPublic ? "bg-sky-100 text-sky-800 border-sky-300" : "bg-white text-slate-500 border-slate-300"}`}>
+                        {c.isPublic ? "🌐 Hiện trên landing" : "Nội bộ"}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 mt-0.5">
                       {c.activePromoCount}/{c.promoCount} ưu đãi đang bật
                       {c.description ? ` · ${c.description}` : ""}
                     </p>
+                    {c.isPublic && (c.display?.lines.length ?? 0) > 0 && (
+                      <p className="text-[11px] text-slate-700 mt-0.5 truncate" title={c.display!.lines.join(" · ")}>
+                        {c.contentLines.length ? "" : "(gợi ý) "}
+                        {c.display!.lines.join(" · ")}
+                      </p>
+                    )}
+                    {(c.warnings?.length ?? 0) > 0 && (
+                      <button type="button" onClick={() => onEditCampaign?.(c)} className="mt-1 text-[11px] font-bold text-amber-800 underline decoration-dotted">
+                        ⚠️ {c.warnings!.length} cảnh báo nội dung — xem
+                      </button>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                     <button type="button" onClick={() => toggleCampaign(c)} disabled={campaignBusy === c.id} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${c.isActive ? "bg-white text-slate-700 border-slate-300" : "bg-emerald-600 text-white border-emerald-700"}`}>
-                      {c.isActive ? "Tắt nhóm" : "Bật nhóm"}
+                      {c.isActive ? "Tắt" : "Bật"}
                     </button>
                     <button type="button" onClick={() => onCreateNew(c.id)} className="px-3 py-1.5 rounded-lg text-xs font-bold border bg-white text-emerald-800 border-emerald-300">
                       + Ưu đãi
@@ -658,18 +681,18 @@ export const PromotionsList: React.FC<PromotionsListProps> = ({
                         ✏️ Sửa
                       </button>
                     )}
-                    <button type="button" onClick={() => archiveCampaign(c)} disabled={campaignBusy === c.id} title="Lưu trữ nhóm" className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">
+                    <button type="button" onClick={() => archiveCampaign(c)} disabled={campaignBusy === c.id} title="Lưu trữ chiến dịch" className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 text-xs">
                       🗄️
                     </button>
                   </div>
                 </div>
               ) : campaigns.length > 0 ? (
-                <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wide">Ưu đãi không thuộc nhóm</h3>
+                <h3 className="text-xs font-extrabold text-slate-500 uppercase tracking-wide">Ưu đãi không thuộc chiến dịch</h3>
               ) : null}
               {items.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">{items.map(renderCard)}</div>
               ) : (
-                <p className="text-[11px] text-slate-500 px-1">Chưa có ưu đãi nào trong nhóm này{filteredPromotions.length !== promotions.length ? " (theo bộ lọc)" : ""}.</p>
+                <p className="text-[11px] text-slate-500 px-1">Chưa có ưu đãi nào trong chiến dịch này{filteredPromotions.length !== promotions.length ? " (theo bộ lọc)" : ""}.</p>
               )}
             </section>
           ))}

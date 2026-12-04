@@ -2,11 +2,12 @@ import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, newIdempotencyKey } from "@/lib/cores";
 import { toHttpError } from "@/lib/apiError";
 import type { PromotionCampaign } from "@/types/promotions";
+import { campaignDisplayFields } from "@/lib/campaignFields";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-/** PC-1: PATCH { version, name?, description?, startDate?, endDate?, isActive? } (manager) */
+/** PC-1/PC-3: PATCH { version, name?, description?, contentLines?, isPublic?, sortOrder?, isActive? } (manager) */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -16,9 +17,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const coreBody: Record<string, unknown> = { expectedVersion: Number(body.version ?? body.expectedVersion) };
     if (body.name !== undefined) coreBody.name = String(body.name).trim();
     if (body.description !== undefined) coreBody.description = body.description ? String(body.description).trim() : null;
-    if (body.startDate !== undefined) coreBody.startDate = body.startDate || null;
-    if (body.endDate !== undefined) coreBody.endDate = body.endDate || null;
     if (body.isActive !== undefined) coreBody.isActive = Boolean(body.isActive);
+    Object.assign(coreBody, campaignDisplayFields(body));
     const res = await bookingCore.patch<{ campaign: PromotionCampaign }>(`/internal/v1/promotion-campaigns/${encodeURIComponent(id)}`, {
       staff,
       idempotencyKey: newIdempotencyKey("promo-campaign-update"),
