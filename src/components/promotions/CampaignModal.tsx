@@ -101,7 +101,7 @@ export function CampaignModal({
     <Modal isOpen={isOpen} onClose={onClose} title={campaign ? "Sửa chiến dịch" : "Tạo chiến dịch"} maxWidth="2xl">
       <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-5 text-slate-800">
         <div className="space-y-4">
-          <Input label="Tiêu đề *" placeholder="VD: Ưu đãi cuối năm" value={name} onChange={(e) => setName(e.target.value.slice(0, 120))} required />
+          <Input label="Tiêu đề" placeholder="VD: Ưu đãi cuối năm" value={name} onChange={(e) => setName(e.target.value.slice(0, 120))} required />
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
