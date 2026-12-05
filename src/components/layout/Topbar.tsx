@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "../ui/Button";
 import { clearAllCache, getCachedRoomsClient } from "@/lib/localCache";
 import { branchLabel } from "@/lib/roomClasses";
+import { can } from "@/lib/rbac";
+import { usePartnerRequestFeed } from "../partnerRequests/usePartnerRequestFeed";
 
 interface TopbarProps {
   staff?: {
@@ -27,6 +29,10 @@ export const Topbar: React.FC<TopbarProps> = ({ staff }) => {
     if (ids.length > 1) setBranchLine(`${ids.length} chi nhánh · ${ids.map((id) => branchLabel(id)).join(" · ")}`);
   }, []);
   const [loggingOut, setLoggingOut] = useState(false);
+  // PTN-5 bell: open partner requests (shared poll with the popup and the /bookings tab)
+  const canSeeRequests = can(staff?.role, "partner_requests.view");
+  const partnerFeed = usePartnerRequestFeed(canSeeRequests);
+  const openRequests = partnerFeed?.counts.open ?? 0;
 
   useEffect(() => {
     const updateTime = () => {
@@ -102,6 +108,23 @@ export const Topbar: React.FC<TopbarProps> = ({ staff }) => {
 
       {/* Right: Actions & Staff Profile */}
       <div className="flex items-center gap-3">
+        {canSeeRequests && (
+          <Link
+            href="/bookings?tab=partner"
+            title={openRequests > 0 ? `${openRequests} yêu cầu từ partner đang chờ xử lý` : "Yêu cầu từ partner"}
+            aria-label="Yêu cầu từ partner"
+            className="relative w-9 h-9 rounded-xl bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 text-slate-600 hover:text-indigo-700 flex items-center justify-center transition-colors"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            {openRequests > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white">
+                {openRequests > 99 ? "99+" : openRequests}
+              </span>
+            )}
+          </Link>
+        )}
         <Link href="/bookings/new">
           <Button
             size="sm"

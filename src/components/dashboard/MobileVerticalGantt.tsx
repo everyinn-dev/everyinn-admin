@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import { GanttBlockItem, GanttBookingItem, GanttHoldItem, GanttRoomData } from "@/types";
 import { holdCountdown } from "./GanttHoldBar";
+import { partnerLine } from "../partnerRequests/PartnerBadge";
 import {
   TIMELINE_SLOTS,
   MOBILE_SLOT_HEIGHT_NORMAL,
@@ -713,6 +714,11 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
                         <div className="flex items-center justify-between gap-0.5 min-w-0">
                           <div className="flex items-center gap-0.5 min-w-0 flex-1">
                             <span className={`w-1 h-1 rounded-full shrink-0 ${typeConfig.dot}`} />
+                            {booking.partner && (
+                              <span className="shrink-0 text-[8px] leading-none" title={partnerLine(booking.partner) ?? "Partner"}>
+                                🤝
+                              </span>
+                            )}
                             <span className="font-bold text-[9px] truncate leading-tight text-white drop-shadow-xs">
                               {booking.guestName}
                             </span>

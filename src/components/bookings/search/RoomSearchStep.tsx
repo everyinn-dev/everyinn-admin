@@ -8,6 +8,10 @@ import { DayUseFields } from "../DayUseFields";
 import { AvailableRoomCard, type AvailableRoomCardItem } from "./AvailableRoomCard";
 import type { SearchResult } from "@/shared/booking-kit/types";
 import { Spinner } from "../../ui/Spinner";
+import { SplitStayHint, SplitStayPanel } from "../../splitStay/SplitStayPanel";
+import { useSplitStay, type SplitStayQuery } from "../../splitStay/useSplitStay";
+import { BRANCH_SHORT, branchLabel } from "@/lib/roomClasses";
+import { splitStayEligible, stayInstants } from "@/lib/splitStayView";
 
 export type StandardSearchBookingType = "hourly" | "overnight" | "dayuse";
 
@@ -96,55 +100,26 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
   const [lastSearchedAt, setLastSearchedAt] = useState<string | null>(null);
   const [showUnavailable, setShowUnavailable] = useState<boolean>(false);
 
-  // Compute exact check-in & check-out Date objects from the active bookingType's dedicated fields
+  // SPL-1: "Cho phép ghép phòng trong suốt kì nghỉ" (Theo Ngày, 2+ nights, one cơ sở) — view / copy plans only
+  const [allowSplit, setAllowSplit] = useState<boolean>(false);
+  const [splitPropertyPick, setSplitPropertyPick] = useState<string>("");
+
+  // Compute exact check-in & check-out instants in VN time (UTC+7) from the active bookingType's fields —
+  // never the browser's zone (a laptop set to another zone must still search the hour the guest was told).
   const currentCriteria: SearchStayCriteria = useMemo(() => {
-    if (bookingType === "hourly") {
-      const d = new Date(`${hourlyDate}T00:00:00`);
-      d.setHours(hourlyCheckinHour, 0, 0, 0);
-      const out = new Date(d.getTime() + hourlyDuration * 3600 * 1000);
-      return {
-        bookingType: "hourly",
-        checkinAt: d,
-        checkoutAt: out,
-        checkinDateStr: hourlyDate,
-        earlyCheckinHours: 0,
-        lateCheckoutHours: 0,
-        numGuests,
-      };
-    }
-
-    if (bookingType === "overnight") {
-      const maxEarly = Math.max(0, overnightStartHour - 21);
-      const earlyH = Math.min(maxEarly, Math.max(0, overnightEarlyHours));
-      const d = new Date(`${overnightDate}T00:00:00`);
-      d.setHours(overnightStartHour - earlyH, 0, 0, 0);
-      const out = new Date(`${overnightDate}T00:00:00`);
-      out.setHours(overnightStartHour + 12 + overnightLateHours, 0, 0, 0);
-      return {
-        bookingType: "overnight",
-        checkinAt: d,
-        checkoutAt: out,
-        checkinDateStr: overnightDate,
-        earlyCheckinHours: earlyH,
-        lateCheckoutHours: overnightLateHours,
-        numGuests,
-      };
-    }
-
-    // dayuse
-    const earlyH = Math.max(0, dayuseEarlyHours);
-    const d = new Date(`${dayuseDate}T15:00:00`);
-    d.setHours(15 - earlyH, 0, 0, 0);
-    const out = new Date(`${dayuseDate}T15:00:00`);
-    out.setDate(out.getDate() + dayuseNights);
-    out.setHours(12 + dayuseLateHours, 0, 0, 0);
+    const s =
+      bookingType === "hourly"
+        ? stayInstants({ bookingType, date: hourlyDate, hour: hourlyCheckinHour, durationHours: hourlyDuration })
+        : bookingType === "overnight"
+          ? stayInstants({ bookingType, date: overnightDate, startHour: overnightStartHour, earlyCheckinHours: overnightEarlyHours, lateCheckoutHours: overnightLateHours })
+          : stayInstants({ bookingType, date: dayuseDate, nights: dayuseNights, earlyCheckinHours: dayuseEarlyHours, lateCheckoutHours: dayuseLateHours });
     return {
-      bookingType: "dayuse",
-      checkinAt: d,
-      checkoutAt: out,
-      checkinDateStr: dayuseDate,
-      earlyCheckinHours: earlyH,
-      lateCheckoutHours: dayuseLateHours,
+      bookingType,
+      checkinAt: s.checkinAt,
+      checkoutAt: s.checkoutAt,
+      checkinDateStr: bookingType === "hourly" ? hourlyDate : bookingType === "overnight" ? overnightDate : dayuseDate,
+      earlyCheckinHours: s.earlyCheckinHours,
+      lateCheckoutHours: s.lateCheckoutHours,
       numGuests,
     };
   }, [
@@ -222,6 +197,30 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
     () => roomsResult.filter((r) => !r.available),
     [roomsResult]
   );
+
+  // cơ sở choices for the split planner: the branches present in the results (else every known branch)
+  const splitPropertyOptions = useMemo(() => {
+    const seen = Array.from(new Set(roomsResult.map((r) => r.room.property_id).filter((x): x is string => !!x && x in BRANCH_SHORT)));
+    return seen.length > 0 ? seen : Object.keys(BRANCH_SHORT);
+  }, [roomsResult]);
+  const splitPropertyId = splitPropertyOptions.includes(splitPropertyPick) ? splitPropertyPick : splitPropertyOptions.length === 1 ? splitPropertyOptions[0]! : "";
+  const splitEligible = splitStayEligible(bookingType, dayuseNights);
+  const splitQuery: SplitStayQuery | null = useMemo(
+    () =>
+      allowSplit && splitEligible && splitPropertyId
+        ? {
+            propertyId: splitPropertyId,
+            checkinAt: currentCriteria.checkinAt.toISOString(),
+            checkoutAt: currentCriteria.checkoutAt.toISOString(),
+            numGuests: currentCriteria.numGuests,
+            earlyCheckinHours: currentCriteria.earlyCheckinHours,
+            lateCheckoutHours: currentCriteria.lateCheckoutHours,
+            ...(roomClassFilter !== "all" ? { roomClass: roomClassFilter } : {}),
+          }
+        : null,
+    [allowSplit, splitEligible, splitPropertyId, currentCriteria, roomClassFilter],
+  );
+  const split = useSplitStay("/api/availability/split-stay", splitQuery);
 
   // Extract cappingWarning from the first room result if hourly
   const cappingWarning: CappingWarning | null = useMemo(() => {
@@ -369,6 +368,38 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
               onChangeLateCheckout={setDayuseLateHours}
             />
           )}
+
+          {splitEligible && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowSplit}
+                  onChange={(e) => setAllowSplit(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 rounded border-slate-300 accent-emerald-600"
+                />
+                <span>
+                  <span className="block text-sm font-bold text-slate-900">Cho phép ghép phòng trong suốt kì nghỉ</span>
+                  <span className="block text-[11px] text-slate-500">Gợi ý đổi phòng giữa kỳ nghỉ (cùng cơ sở) khi không còn phòng trống liên tục — chỉ để xem / sao chép phương án.</span>
+                </span>
+              </label>
+              {allowSplit && (
+                <select
+                  value={splitPropertyId}
+                  onChange={(e) => setSplitPropertyPick(e.target.value)}
+                  aria-label="Cơ sở ghép phòng"
+                  className="rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600"
+                >
+                  {splitPropertyOptions.length > 1 && <option value="">Chọn cơ sở…</option>}
+                  {splitPropertyOptions.map((id) => (
+                    <option key={id} value={id}>
+                      {branchLabel(id)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 3. Guest Count & Room Class Filter + Refresh Search CTA */}
@@ -431,6 +462,20 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
           </button>
         </div>
       </div>
+
+      {/* SPL-1 split-stay plans (view / copy only — staff book each segment through the normal hold flow) */}
+      {allowSplit && splitEligible && (
+        <div className="space-y-3">
+          {!splitPropertyId ? (
+            <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-semibold">Chọn cơ sở để xem phương án ghép phòng.</p>
+          ) : (
+            <>
+              <SplitStayHint result={split.result} />
+              <SplitStayPanel result={split.result} loading={split.loading} error={split.error} allowCopy />
+            </>
+          )}
+        </div>
+      )}
 
       {/* Results Section */}
       {searchError && (

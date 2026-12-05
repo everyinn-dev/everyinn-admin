@@ -1,3 +1,4 @@
+import { intentKey } from "@/lib/bffIdempotency";
 import { bookingCore } from "@/lib/cores";
 import { nudgeTelegramCard, patchRequestBody } from "@/lib/partnerBff";
 import { coreGet, guarded, readJson, requestIdOf, relay } from "@/lib/partnerRoutes";
@@ -22,7 +23,12 @@ export async function PATCH(req: Request, context: RouteContext) {
   return guarded("partner_requests.decide", async (principal) => {
     const id = requestIdOf((await context.params).id);
     const body = patchRequestBody(await readJson(req));
-    const res = await bookingCore.patch(`/internal/v1/booking-requests/${encodeURIComponent(id)}`, { staff: principal, body, maxAttempts: 1 });
+    const res = await bookingCore.patch(`/internal/v1/booking-requests/${encodeURIComponent(id)}`, {
+      staff: principal,
+      body,
+      idempotencyKey: intentKey(req, "partner_request.patch"),
+      maxAttempts: 1,
+    });
     await nudgeTelegramCard(principal, id);
     return relay(res);
   });

@@ -7,6 +7,7 @@ import { Topbar } from "./Topbar";
 import { Sidebar } from "./Sidebar";
 import { Spinner } from "../ui/Spinner";
 import { DepositReminderModal } from "../bookings/DepositReminderModal";
+import { PartnerRequestsModal } from "../partnerRequests/PartnerRequestsModal";
 import { showMobileAiNavButton } from "@/lib/adminNav";
 import { can, homePathFor } from "@/lib/rbac";
 import {
@@ -313,6 +314,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
 
         {/* Global Automated Deposit Reminder Popup Modal */}
         <DepositReminderModal />
+        {/* PTN-5 manager popup for open partner requests (shares one modal slot with the deposit reminder) */}
+        <React.Suspense fallback={null}>
+          <PartnerRequestsModal />
+        </React.Suspense>
       </div>
     </AdminStaffContext.Provider>
   );

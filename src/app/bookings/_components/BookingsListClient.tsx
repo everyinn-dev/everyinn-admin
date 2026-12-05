@@ -50,6 +50,8 @@ export const BookingsListClient: React.FC = () => {
   const [createdBy, setCreatedBy] = useState(savedFilter?.createdBy ?? "");
   const [createdFrom, setCreatedFrom] = useState(savedFilter?.createdFrom ?? "");
   const [createdTo, setCreatedTo] = useState(savedFilter?.createdTo ?? "");
+  // PTN-3 "Nguồn bán" ("" | direct | partner) — not persisted
+  const [channel, setChannel] = useState(searchParams?.get("channel") === "partner" ? "partner" : "");
 
   // Sort states (default check-in xa nhất đổ lại: checkin_at DESC)
   const [sortBy, setSortBy] = useState<string>(savedFilter?.sortBy ?? "checkin_at");
@@ -119,7 +121,7 @@ export const BookingsListClient: React.FC = () => {
   const fetchBookings = useCallback(async () => {
     try {
       setLoading(true);
-      const currentFilterKey = `${page}-${pageSize}-${sortBy}-${sortDir}-${search}-${status}-${depositStatus}-${roomId}-${bookingType}-${createdBy}-${createdFrom}-${createdTo}`;
+      const currentFilterKey = `${page}-${pageSize}-${sortBy}-${sortDir}-${search}-${status}-${depositStatus}-${roomId}-${bookingType}-${createdBy}-${createdFrom}-${createdTo}-${channel}`;
       if (lastFilterKeyRef.current !== currentFilterKey) {
         lastEtagRef.current = null;
         lastFilterKeyRef.current = currentFilterKey;
@@ -141,6 +143,7 @@ export const BookingsListClient: React.FC = () => {
       if (createdBy) params.set("createdBy", createdBy);
       if (createdFrom) params.set("createdFrom", createdFrom);
       if (createdTo) params.set("createdTo", createdTo);
+      if (channel) params.set("channel", channel);
 
       const timestamp = Date.now();
       params.set("_t", String(timestamp));
@@ -184,7 +187,7 @@ export const BookingsListClient: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, sortBy, sortDir, search, status, depositStatus, roomId, bookingType, createdBy, createdFrom, createdTo, autoOpen, handleSelectBooking]);
+  }, [page, pageSize, sortBy, sortDir, search, status, depositStatus, roomId, bookingType, createdBy, createdFrom, createdTo, channel, autoOpen, handleSelectBooking]);
 
   useEffect(() => {
     fetchBookings();
@@ -241,6 +244,7 @@ export const BookingsListClient: React.FC = () => {
     setCreatedBy("");
     setCreatedFrom("");
     setCreatedTo("");
+    setChannel("");
     setSortBy("checkin_at");
     setSortDir("desc");
     setPage(1);
@@ -335,6 +339,11 @@ export const BookingsListClient: React.FC = () => {
           setCreatedTo(val);
           setPage(1);
         }}
+        channel={channel}
+        onChannelChange={(val) => {
+          setChannel(val);
+          setPage(1);
+        }}
         onResetFilters={handleResetFilters}
         rooms={rooms}
         staffList={staffList}
@@ -354,7 +363,7 @@ export const BookingsListClient: React.FC = () => {
             <p className="text-xs text-slate-500 font-medium">
               Hãy thử thay đổi từ khóa tìm kiếm hoặc điều chỉnh lại các tiêu chí bộ lọc.
             </p>
-            {(search || roomId || bookingType || createdBy || createdFrom || createdTo) && (
+            {(search || roomId || bookingType || createdBy || createdFrom || createdTo || channel) && (
               <button
                 onClick={handleResetFilters}
                 className="mt-2 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs text-emerald-800 font-bold transition-colors cursor-pointer shadow-xs"

@@ -9,6 +9,7 @@ import { getVnCurrentMonth } from "@/lib/timelineUtils";
 import { BASIS_OPTIONS, cellAt, columnAt, summarize } from "@/lib/financeView";
 import type { RevenueBasis, RevenueCell, RevenueMatrix } from "@/types/finance";
 import { classMeta } from "@/lib/roomClasses";
+import { PartnerCommissionBlock } from "@/components/finance/PartnerCommissionBlock";
 
 const MAX_MONTHS = 24;
 const DEFAULT_MONTHS_BACK = 3;
@@ -279,6 +280,9 @@ export default function FinancePage() {
             </div>
           </div>
         )}
+
+        {/* PTN-5 Hoa hồng partner (managers only) — same month range as the report */}
+        <PartnerCommissionBlock from={from} to={to} disabled={rangeError !== null} />
 
         {/* Pivot */}
         <div className="relative rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-auto max-h-[70vh]">
