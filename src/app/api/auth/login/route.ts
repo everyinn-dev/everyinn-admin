@@ -17,7 +17,9 @@ export async function POST(req: NextRequest) {
     }
 
     const db = await getDb();
-    const cleanPhone = phone.trim();
+    // login id: a phone, or a login name (partner accounts) matched case-insensitively
+    const trimmed = phone.trim();
+    const cleanPhone = /[a-z]/i.test(trimmed) ? trimmed.toLowerCase() : trimmed;
 
     const staffUser = await db
       .prepare("SELECT * FROM staff WHERE phone = ? AND is_active = 1 LIMIT 1")

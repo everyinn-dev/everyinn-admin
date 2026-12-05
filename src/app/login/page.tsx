@@ -108,9 +108,9 @@ function LoginForm() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Số điện thoại nhân viên"
+            label="Số điện thoại / Tên đăng nhập"
             required
-            placeholder="09xx xxx xxx"
+            placeholder="09xx xxx xxx hoặc tên đăng nhập"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             autoComplete="username"

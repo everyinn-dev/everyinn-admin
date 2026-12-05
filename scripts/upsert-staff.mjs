@@ -6,7 +6,7 @@
  *
  * Usage:
  *   node scripts/upsert-staff.mjs \
- *     --phone 0909000001 \
+ *     --phone 0909000001 \        (or --login manor_partner)
  *     --name "Lễ tân Demo" \
  *     --role receptionist \
  *     --password '<password>' \
@@ -42,9 +42,12 @@ export function buildUpsertStaffSql({
   role = "receptionist",
   isActive = true,
 }) {
-  const cleanPhone = String(phone ?? "").trim();
-  if (!/^[0-9+]{8,15}$/.test(cleanPhone)) {
-    throw new Error(`Invalid phone format: "${cleanPhone}" (expected 8-15 digits / optional + prefix).`);
+  // Login id = `staff.phone`: a phone (8-15 digits / optional +) or, e.g. for partner accounts, a lowercase login
+  // name (letter first, 3-32 of a-z 0-9 . _ -). The login route lowercases ids that contain letters.
+  const rawLogin = String(phone ?? "").trim();
+  const cleanPhone = /[a-z]/i.test(rawLogin) ? rawLogin.toLowerCase() : rawLogin;
+  if (!/^[0-9+]{8,15}$/.test(cleanPhone) && !/^[a-z][a-z0-9._-]{2,31}$/.test(cleanPhone)) {
+    throw new Error(`Invalid login "${cleanPhone}" (expected a phone of 8-15 digits / optional + prefix, or a login name like manor_partner).`);
   }
 
   const cleanName = String(fullName ?? "").trim();
@@ -94,7 +97,7 @@ export function parseArgs(argv) {
       continue;
     }
     const next = argv[i + 1];
-    if (arg === "--phone" && next !== undefined) {
+    if ((arg === "--phone" || arg === "--login") && next !== undefined) {
       out.phone = next;
       i++;
     } else if (arg === "--name" && next !== undefined) {
@@ -121,7 +124,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.phone || !args.name || !args.password) {
     console.error(
-      "Usage: node scripts/upsert-staff.mjs --phone <phone> --name <fullName> --password <password> [--role receptionist|manager] [--inactive] [--out .backfill/file.sql]"
+      "Usage: node scripts/upsert-staff.mjs --phone <phone>|--login <name> --name <fullName> --password <password> [--role receptionist|manager|partner] [--inactive] [--out .backfill/file.sql]"
     );
     process.exit(1);
   }
