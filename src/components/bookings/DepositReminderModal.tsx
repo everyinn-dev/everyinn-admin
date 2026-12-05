@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useToast } from "../ui/Toast";
 import { apiFetch } from "@/lib/apiClient";
 import { notifyDataChanged } from "@/lib/syncEvents";
+import { useModalSlot } from "@/lib/useModalSlot";
 
 interface DepositReminderItem {
   id: string;
@@ -37,6 +38,8 @@ export const DepositReminderModal: React.FC = () => {
   const [reminders, setReminders] = useState<DepositReminderItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [markingIds, setMarkingIds] = useState<Record<string, boolean>>({});
+  // PTN-5: one global popup at a time (waits while the partner-request popup holds the screen, and vice versa)
+  const hasSlot = useModalSlot("deposit-reminder", isOpen && reminders.length > 0);
 
   // Today in Vietnam (UTC+7)
   const todayStr = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -154,7 +157,7 @@ export const DepositReminderModal: React.FC = () => {
     );
   };
 
-  if (!isOpen || reminders.length === 0) {
+  if (!isOpen || reminders.length === 0 || !hasSlot) {
     return null;
   }
 

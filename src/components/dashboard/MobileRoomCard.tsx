@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { GanttBlockItem, GanttBookingItem, GanttRoomData } from "@/types";
 import { Badge } from "../ui/Badge";
+import { PartnerBadge } from "../partnerRequests/PartnerBadge";
 import { activeBlockNow, blockPhase, formatVn, roomBlockTypeOf } from "@/lib/roomBlocks";
 
 interface MobileRoomCardProps {
@@ -109,6 +110,7 @@ export const MobileRoomCard: React.FC<MobileRoomCardProps> = ({
                 <span className="font-bold text-slate-900 truncate">
                   {booking.guestName}
                 </span>
+                <PartnerBadge partner={booking.partner} size="xs" className="shrink-0 max-w-[110px]" />
               </div>
               <div className="text-right shrink-0">
                 <div className="font-mono text-slate-700 text-[11px] font-medium">

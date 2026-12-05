@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { GanttBookingItem } from "@/types";
 import { formatDateTimeShort, formatTimeShort } from "@/lib/timelineUtils";
+import { partnerLine } from "@/components/partnerRequests/PartnerBadge";
 
 interface GanttBarProps {
   booking: GanttBookingItem;
@@ -90,6 +91,11 @@ export const GanttBar: React.FC<GanttBarProps> = ({
           {booking.channel === "web" && (
             <span className="shrink-0 text-[10px]" title="Khách tự đặt trên web">🌐</span>
           )}
+          {booking.partner && (
+            <span className="shrink-0 text-[9px] px-1 rounded font-bold bg-white/90 text-indigo-700 shadow-xs" title={partnerLine(booking.partner) ?? "Partner"}>
+              🤝{widthPx >= 110 && booking.partner.segmentCount > 1 ? ` ${booking.partner.segmentIndex + 1}/${booking.partner.segmentCount}` : ""}
+            </span>
+          )}
           <span className="font-bold truncate text-[11px] leading-tight text-white drop-shadow-xs">{booking.guestName}</span>
           {widthPx >= 140 && (
             <span className="text-[10px] text-white/95 font-mono shrink-0 pl-1">
@@ -109,6 +115,12 @@ export const GanttBar: React.FC<GanttBarProps> = ({
             </span>
           </div>
           <div className="space-y-1.5 text-[11px]">
+            {booking.partner && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Nguồn bán:</span>
+                <span className="font-bold text-indigo-700 text-right truncate">🤝 {partnerLine(booking.partner)}</span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-slate-500">Điện thoại:</span>
               <span className="font-mono text-slate-900 font-bold">{booking.phone}</span>

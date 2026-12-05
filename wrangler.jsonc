@@ -45,7 +45,9 @@
 		// RP-3: ROOM_PRICING_ENABLED shows the per-room list price UI (calendar ✏️, "Giá niêm yết", promotion rooms).
 		// Prices themselves follow Booking Core's room_pricing switch, not this flag.
 		// D-12 go-live (owner 2026-11-30): "true" on prod. Revert = "false" + Core ops/rp/room_pricing_off.sql.
-		"ROOM_PRICING_ENABLED": "true"
+		"ROOM_PRICING_ENABLED": "true",
+		// PTN-2: partner accounts may log in and use /partner. Prod stays "false" until the owner opens it.
+		"PARTNER_PORTAL_ENABLED": "false"
 	},
 	// Production Service Bindings to the Cores (Phase 1.5, P-3 / S6).
 	"services": [
@@ -65,7 +67,8 @@
 			"vars": {
 				"LANDING_BASE_URL": "https://saigonliving-dev.hi-everyinn.workers.dev",
 				"AI_NAV_ENABLED": "true",
-				"ROOM_PRICING_ENABLED": "true"
+				"ROOM_PRICING_ENABLED": "true",
+				"PARTNER_PORTAL_ENABLED": "true"
 			},
 			"assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
 			// Staff-only DB (auth + Admin audit). No booking/member data here.

@@ -15,7 +15,8 @@ export async function GET() {
 
     const { results } = await db
       .prepare(
-        "SELECT id, full_name, role FROM staff WHERE is_active = 1 ORDER BY full_name ASC"
+        // PTN-1: staff pickers list staff only (partner accounts live in the same table)
+        "SELECT id, full_name, role FROM staff WHERE is_active = 1 AND role IN ('manager', 'receptionist') ORDER BY full_name ASC"
       )
       .all();
 

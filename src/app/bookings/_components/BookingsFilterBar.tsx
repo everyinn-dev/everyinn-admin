@@ -27,6 +27,9 @@ interface BookingsFilterBarProps {
   onCreatedFromChange: (value: string) => void;
   createdTo: string;
   onCreatedToChange: (value: string) => void;
+  /** PTN-3 "Nguồn bán": "" = tất cả, "direct", "partner" */
+  channel?: string;
+  onChannelChange?: (value: string) => void;
   onResetFilters: () => void;
   rooms: Room[];
   staffList: StaffOption[];
@@ -49,6 +52,8 @@ export const BookingsFilterBar: React.FC<BookingsFilterBarProps> = ({
   onCreatedFromChange,
   createdTo,
   onCreatedToChange,
+  channel = "",
+  onChannelChange,
   onResetFilters,
   rooms,
   staffList,
@@ -79,7 +84,7 @@ export const BookingsFilterBar: React.FC<BookingsFilterBarProps> = ({
   }, [localSearch, search, onSearchChange]);
 
   const hasActiveFilters = Boolean(
-    (search && search.length >= 3) || status || depositStatus || roomId || bookingType || createdBy || createdFrom || createdTo
+    (search && search.length >= 3) || status || depositStatus || roomId || bookingType || createdBy || createdFrom || createdTo || channel
   );
 
   return (
@@ -132,7 +137,7 @@ export const BookingsFilterBar: React.FC<BookingsFilterBarProps> = ({
       </div>
 
       {/* Filter Dropdowns & Date Range */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 text-xs">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5 text-xs">
         {/* Dropdown: Trạng thái */}
         <div className="space-y-1">
           <label className="text-[11px] font-bold text-slate-600">Trạng thái</label>
@@ -198,6 +203,22 @@ export const BookingsFilterBar: React.FC<BookingsFilterBarProps> = ({
             <option value="custom">Tuỳ Chỉnh (Custom)</option>
           </select>
         </div>
+
+        {/* Dropdown: Nguồn bán (PTN-3) */}
+        {onChannelChange && (
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-slate-600">Nguồn bán</label>
+            <select
+              value={channel}
+              onChange={(e) => onChannelChange(e.target.value)}
+              className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 transition-colors shadow-xs"
+            >
+              <option value="">Tất cả nguồn</option>
+              <option value="direct">Trực tiếp</option>
+              <option value="partner">🤝 Partner</option>
+            </select>
+          </div>
+        )}
 
         {/* Dropdown: Người tạo */}
         <div className="space-y-1">

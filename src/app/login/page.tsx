@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { clearAllCache, setCachedStaffIdentity } from "@/lib/localCache";
+import { homePathFor } from "@/lib/rbac";
 
 function LoginForm() {
   const router = useRouter();
@@ -52,7 +53,8 @@ function LoginForm() {
         });
       }
 
-      router.push("/dashboard");
+      // PTN-1: each role lands on its own home (partner → /partner)
+      router.push(data.staff?.homePath ?? homePathFor(data.staff?.role));
       router.refresh();
     } catch (err: any) {
       setErrorMsg(err.message || "Lỗi kết nối máy chủ.");

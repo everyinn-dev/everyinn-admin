@@ -7,7 +7,9 @@ import { Topbar } from "./Topbar";
 import { Sidebar } from "./Sidebar";
 import { Spinner } from "../ui/Spinner";
 import { DepositReminderModal } from "../bookings/DepositReminderModal";
+import { PartnerRequestsModal } from "../partnerRequests/PartnerRequestsModal";
 import { showMobileAiNavButton } from "@/lib/adminNav";
+import { can, homePathFor } from "@/lib/rbac";
 import {
   getCachedStaffIdentity,
   setCachedStaffIdentity,
@@ -153,11 +155,17 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
     checkAuth();
   }, [pathname, router]);
 
+  // PTN-1: the staff shell is for staff only — any other role (partner) goes to its own home, never sees staff UI
+  const notStaff = Boolean(staff) && !can(staff?.role, "staff.app");
+  useEffect(() => {
+    if (notStaff && pathname !== "/login") router.replace(homePathFor(staff?.role));
+  }, [notStaff, pathname, router, staff?.role]);
+
   if (pathname === "/login") {
     return <main className="min-h-screen">{children}</main>;
   }
 
-  if (loading) {
+  if (loading || notStaff) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
         <Spinner size="lg" />
@@ -306,6 +314,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
 
         {/* Global Automated Deposit Reminder Popup Modal */}
         <DepositReminderModal />
+        {/* PTN-5 manager popup for open partner requests (shares one modal slot with the deposit reminder) */}
+        <React.Suspense fallback={null}>
+          <PartnerRequestsModal />
+        </React.Suspense>
       </div>
     </AdminStaffContext.Provider>
   );

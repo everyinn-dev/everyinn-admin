@@ -62,6 +62,9 @@ export function moneyKnownOf(b: Pick<GanttBookingItem, "netPaid" | "paidAmount">
 export function bookingRowToItem(b: Booking): GanttBookingItem {
   return {
     id: b.id,
+    // LSB-5 / PTN-3: keep the sales channel + partner attribution (the list → drawer path used to drop channel)
+    channel: b.channel ?? null,
+    partner: b.partner ?? null,
     roomId: b.room_id,
     guestName: b.member_name,
     phone: b.member_phone,

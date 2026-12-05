@@ -14,6 +14,9 @@ import { ClosedBookingBanner } from "@/components/bookings/cancel/ClosedBookingB
 import { ChargesSection } from "@/components/bookings/charges/ChargesSection";
 import { LedgerSection, type LedgerIntent } from "@/components/bookings/ledger/LedgerSection";
 import { useAdminStaff } from "@/components/layout/AdminShell";
+import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
+import { PartnerSourceCard } from "@/components/partnerRequests/PartnerSourceCard";
+import { can } from "@/lib/rbac";
 import { balanceOf } from "@/lib/ledger";
 import { bookingRowToItem, canCloseBooking, isClosedBooking, isVersionConflict, netReceivedOf, type BffError } from "@/lib/bookingClosure";
 import type { Booking, ClosureReasonCode } from "@/types";
@@ -57,7 +60,8 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
   const [cancelInitialReason, setCancelInitialReason] = useState<ClosureReasonCode | undefined>(undefined);
 
   // Ledger ("Sổ thu tiền"): payment / refund / adjustment / reversal with method + when the money moved.
-  const isManager = useAdminStaff()?.role === "manager";
+  const staffRole = useAdminStaff()?.role;
+  const isManager = staffRole === "manager";
   const [ledgerIntent, setLedgerIntent] = useState<LedgerIntent | null>(null);
 
   // Reminder state
@@ -306,7 +310,7 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
         {/* Drawer Header */}
         <div className="p-5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white/95 backdrop-blur-md z-10 shadow-xs">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                 #{currentBooking.id}
               </span>
@@ -314,6 +318,7 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
               {currentBooking.channel === "web" && (
                 <span className="text-[11px] font-bold text-sky-800 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200">🌐 Khách tự đặt web</span>
               )}
+              <PartnerBadge partner={currentBooking.partner} />
               {currentBooking.voucherCode && (
                 <span className="text-[11px] font-bold text-purple-800 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">🎟 {currentBooking.voucherCode}</span>
               )}
@@ -381,6 +386,13 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
                 onError={async (status, data) => {
                   if (isVersionConflict(status, data) || status === 409) await refetchBooking();
                 }}
+              />
+
+              {/* PTN-3 Nguồn bán: partner, YC code, segment, service fee; commission for managers */}
+              <PartnerSourceCard
+                partner={currentBooking.partner}
+                canCommission={can(staffRole, "partner_commission.view")}
+                canOpenRequest={can(staffRole, "partner_requests.view")}
               />
 
               {/* Guest Information Card */}

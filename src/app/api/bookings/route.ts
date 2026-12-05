@@ -36,7 +36,8 @@ export async function GET(req: NextRequest) {
 
     // Filter/sort/pagination params are contract-identical to Booking Core — forward as-is.
     const query: Record<string, string> = {};
-    for (const key of ["date", "roomId", "status", "bookingType", "depositStatus", "createdBy", "createdFrom", "createdTo", "sortBy", "sortDir", "page"] as const) {
+    // PTN-3: channel (all | direct | partner | web | admin | chat) + partnerId = "Nguồn bán" filter
+    for (const key of ["date", "roomId", "status", "bookingType", "depositStatus", "createdBy", "createdFrom", "createdTo", "sortBy", "sortDir", "page", "channel", "partnerId"] as const) {
       const v = searchParams.get(key)?.trim();
       if (v) query[key] = v;
     }

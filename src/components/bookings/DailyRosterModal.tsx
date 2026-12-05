@@ -45,7 +45,14 @@ const CHANNEL_LABEL: Record<string, string> = {
   web: "Web",
   admin: "Admin",
   chat: "Chat AI",
+  partner: "Partner",
 };
+
+/** PTN-3: "Partner Đối Tác A · chặng 1/2" — the roster names who sold the stay. */
+function partnerLabel(p: { name: string | null; partnerId: number; segmentIndex: number; segmentCount: number } | null | undefined): string | null {
+  if (!p) return null;
+  return `🤝 Partner ${p.name ?? `#${p.partnerId}`}${p.segmentCount > 1 ? ` · chặng ${p.segmentIndex + 1}/${p.segmentCount}` : ""}`;
+}
 
 function formatDateHeading(ymd: string): string {
   const parts = ymd.split("-");
@@ -353,6 +360,7 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
         const tags = [
           BOOKING_TYPE_META[c.bookingType]?.label ?? c.bookingType,
           `${c.numGuests} khách`,
+          c.partner ? `Partner ${c.partner.name ?? `#${c.partner.partnerId}`}` : null,
           c.status === "pending" ? "CHỜ XÁC NHẬN" : (c.checkinGuideStatus ?? "pending") !== "pending" ? "Đã gửi HD" : "Chưa gửi HD",
           !c.doorCode && c.status === "confirmed" ? "THIẾU MÃ CỬA" : null,
           (c.remainingAmount ?? 0) > 0 ? `Còn thu ${Number(c.remainingAmount).toLocaleString("vi-VN")}đ` : null,
@@ -904,10 +912,17 @@ const CheckinRow: React.FC<{
           <span className="text-xs font-semibold text-slate-600 tabular-nums">
             {item.numGuests} khách
           </span>
-          {item.channel && CHANNEL_LABEL[item.channel] && (
-            <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-              {CHANNEL_LABEL[item.channel]}
+          {item.partner ? (
+            <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              {partnerLabel(item.partner)}
             </span>
+          ) : (
+            item.channel &&
+            CHANNEL_LABEL[item.channel] && (
+              <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                {CHANNEL_LABEL[item.channel]}
+              </span>
+            )
           )}
           {isPending && (
             <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
