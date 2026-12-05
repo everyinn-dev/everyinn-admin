@@ -65,6 +65,8 @@ export function bookingRowToItem(b: Booking): GanttBookingItem {
     // LSB-5 / PTN-3: keep the sales channel + partner attribution (the list → drawer path used to drop channel)
     channel: b.channel ?? null,
     partner: b.partner ?? null,
+    housekeeper: b.housekeeper ?? null,
+    housekeepingVersion: b.housekeepingVersion ?? 0,
     roomId: b.room_id,
     guestName: b.member_name,
     phone: b.member_phone,

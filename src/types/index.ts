@@ -12,7 +12,13 @@ export type DepositStatus = "none" | "deposit_paid" | "fully_paid";
 
 export type LoyaltyTier = "new" | "bronze" | "silver" | "gold";
 
-export type StaffRole = "admin" | "receptionist" | "manager" | "partner";
+/** HK-1: the hourly housekeeper assigned to clean a booking. */
+export interface HousekeeperChip {
+  id: number;
+  name: string | null;
+}
+
+export type StaffRole = "admin" | "receptionist" | "manager" | "partner" | "housekeeping";
 
 export type LoyaltySyncStatus = "not_applicable" | "pending" | "synced" | "failed";
 
@@ -222,6 +228,10 @@ export interface Booking extends ControlFields {
   channel?: string | null;
   /** PTN-3: sold through a partner */
   partner?: PartnerAttribution | null;
+  /** HK-1: who cleans the booking (staff see it; only managers change it) */
+  housekeeper?: HousekeeperChip | null;
+  /** HK-1: send as expectedVersion when changing the housekeeper (0 = never assigned) */
+  housekeepingVersion?: number;
   property_id: string;
   room_id: string;
   room_name?: string;
@@ -333,6 +343,10 @@ export interface GanttBookingItem {
   channel?: string | null;
   /** PTN-3: sold through a partner (chip on the bar / card); the detail carries the full attribution */
   partner?: PartnerChip | PartnerAttribution | null;
+  /** HK-1 */
+  housekeeper?: HousekeeperChip | null;
+  /** HK-1: from the booking detail (expectedVersion for PUT /api/bookings/:id/housekeeping) */
+  housekeepingVersion?: number;
   voucherCode?: string | null;
   roomId: string;
   guestName: string;
@@ -521,6 +535,8 @@ export interface DailyRosterItem {
   channel?: string | null;
   /** PTN-3: "Partner" label on the roster */
   partner?: PartnerChip | null;
+  /** HK-1 */
+  housekeeper?: HousekeeperChip | null;
   status: BookingStatus;
   doorCode?: string;
   doorCodeGate?: string | null;

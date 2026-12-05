@@ -7,7 +7,7 @@ export interface StaffJwtPayload {
   sub: number; // staff_id
   phone: string;
   fullName: string;
-  role: "receptionist" | "manager" | "partner";
+  role: "receptionist" | "manager" | "partner" | "housekeeping";
   iat?: number;
   exp?: number;
 }

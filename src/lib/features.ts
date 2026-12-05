@@ -8,12 +8,15 @@ export interface AdminFeatureEnv {
   ROOM_PRICING_ENABLED?: string;
   /** PTN-2: partner accounts may log in and use /partner (dev on, prod off until the owner opens it). */
   PARTNER_PORTAL_ENABLED?: string;
+  /** HK-1: hourly housekeeping (owner screen in Finance + housekeeper accounts). Dev on, prod off until the owner opens it. */
+  HOUSEKEEPING_ENABLED?: string;
 }
 
 export interface AdminFeatureFlags {
   aiNavEnabled: boolean;
   roomPricingEnabled: boolean;
   partnerPortalEnabled: boolean;
+  housekeepingEnabled: boolean;
 }
 
 let testFeatureEnv: AdminFeatureEnv | null = null;
@@ -56,11 +59,17 @@ export async function isPartnerPortalEnabled(): Promise<boolean> {
   return readFeatureFlag("PARTNER_PORTAL_ENABLED");
 }
 
+/** HK-1: housekeeping switch (fail-closed) — housekeeper logins, /housekeeping, /finance/housekeeping. */
+export async function isHousekeepingEnabled(): Promise<boolean> {
+  return readFeatureFlag("HOUSEKEEPING_ENABLED");
+}
+
 export async function getAdminFeatureFlags(): Promise<AdminFeatureFlags> {
   return {
     aiNavEnabled: await isAiNavEnabled(),
     roomPricingEnabled: await isRoomPricingEnabled(),
     partnerPortalEnabled: await isPartnerPortalEnabled(),
+    housekeepingEnabled: await isHousekeepingEnabled(),
   };
 }
 

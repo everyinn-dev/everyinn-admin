@@ -5,7 +5,7 @@
  * Server: BFF routes call `getCurrentStaff()` (staff only — every legacy route is closed to other roles by
  * construction) or `requirePermission()` (src/lib/auth.ts). Client: `can()` hides what the role cannot use.
  */
-export const ROLES = ["manager", "receptionist", "partner"] as const;
+export const ROLES = ["manager", "receptionist", "partner", "housekeeping"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Roles that use the staff Admin app (dashboard, bookings, finance…). */
@@ -23,15 +23,22 @@ export type Permission =
   /** Edit / approve / reject partner booking requests (web + Telegram). */
   | "partner_requests.decide"
   /** Commission numbers (drawer card, finance block). */
-  | "partner_commission.view";
+  | "partner_commission.view"
+  /** HK-1 hourly housekeeper portal: own cleaning shifts and monthly pay (read-only). */
+  | "housekeeping.portal"
+  /** HK-1 see who cleans a booking (drawer, Gantt). */
+  | "housekeeping.view"
+  /** HK-1 assign housekeepers, extra hours, hourly rate, pay report (owner). */
+  | "housekeeping.manage";
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view"],
-  receptionist: ["staff.app", "split_stay.search", "partner_requests.view"],
+  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view", "housekeeping.view", "housekeeping.manage"],
+  receptionist: ["staff.app", "split_stay.search", "partner_requests.view", "housekeeping.view"],
   partner: ["partner.portal", "split_stay.search"],
+  housekeeping: ["housekeeping.portal"],
 };
 
-export const ROLE_LABELS: Record<Role, string> = { manager: "Quản lý", receptionist: "Lễ tân", partner: "Đối tác" };
+export const ROLE_LABELS: Record<Role, string> = { manager: "Quản lý", receptionist: "Lễ tân", partner: "Đối tác", housekeeping: "Housekeeping" };
 
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
@@ -45,7 +52,13 @@ export function can(role: unknown, permission: Permission): boolean {
   return isRole(role) && ROLE_PERMISSIONS[role].includes(permission);
 }
 
-/** Where a role lands after login (and where the staff shell sends a partner). */
+/** Where a role lands after login (and where the staff shell sends a partner / housekeeper). */
 export function homePathFor(role: unknown): string {
-  return can(role, "staff.app") ? "/dashboard" : can(role, "partner.portal") ? "/partner" : "/login";
+  if (can(role, "staff.app")) return "/dashboard";
+  if (can(role, "partner.portal")) return "/partner";
+  if (can(role, "housekeeping.portal")) return "/housekeeping";
+  return "/login";
 }
+
+/** Portal permissions of roles outside the staff app: their routes re-read the account on every call. */
+export const PORTAL_PERMISSIONS: readonly Permission[] = ["partner.portal", "housekeeping.portal"];

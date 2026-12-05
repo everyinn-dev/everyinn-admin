@@ -62,10 +62,10 @@ test("parseFeatureFlag and isAiNavEnabled are fail-closed unless AI_NAV_ENABLED 
     assert.equal(await isAiNavEnabled(), false);
 
     setTestFeatureEnv({ AI_NAV_ENABLED: "false" });
-    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: false, roomPricingEnabled: false, partnerPortalEnabled: false }); // RP-3: second flag
+    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: false, roomPricingEnabled: false, partnerPortalEnabled: false, housekeepingEnabled: false }); // RP-3: second flag
 
     setTestFeatureEnv({ AI_NAV_ENABLED: "true" });
-    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: true, roomPricingEnabled: false, partnerPortalEnabled: false });
+    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: true, roomPricingEnabled: false, partnerPortalEnabled: false, housekeepingEnabled: false });
   } finally {
     setTestFeatureEnv(null);
   }

@@ -60,10 +60,10 @@ test("isRoomPricingEnabled is fail-closed unless ROOM_PRICING_ENABLED is 'true'"
     assert.equal(await isRoomPricingEnabled(), false);
 
     setTestFeatureEnv({ ROOM_PRICING_ENABLED: "false", AI_NAV_ENABLED: "true" });
-    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: true, roomPricingEnabled: false, partnerPortalEnabled: false });
+    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: true, roomPricingEnabled: false, partnerPortalEnabled: false, housekeepingEnabled: false });
 
     setTestFeatureEnv({ ROOM_PRICING_ENABLED: " TRUE " });
-    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: false, roomPricingEnabled: true, partnerPortalEnabled: false });
+    assert.deepEqual(await getAdminFeatureFlags(), { aiNavEnabled: false, roomPricingEnabled: true, partnerPortalEnabled: false, housekeepingEnabled: false });
   } finally {
     setTestFeatureEnv(null);
   }

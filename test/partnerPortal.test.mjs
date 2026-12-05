@@ -29,7 +29,7 @@ const validator = createValidator(bookingDoc);
 
 // ── PTN-1 RBAC ──────────────────────────────────────────────────────────────
 test("rbac: staff keep the staff app; partner gets only the portal + split stay (default-deny)", () => {
-  assert.deepEqual([...ROLES].sort(), ["manager", "partner", "receptionist"]);
+  assert.deepEqual([...ROLES].sort(), ["housekeeping", "manager", "partner", "receptionist"]);
   assert.equal(can("manager", "staff.app"), true);
   assert.equal(can("receptionist", "staff.app"), true);
   assert.equal(can("partner", "staff.app"), false);

@@ -12,6 +12,7 @@
     "landing-bff": "Public landing BFF (every-inn-booking, LSB-1) — read-only storefront routes only (storefront, inventory version, availability search, quotes, public promotions)"
   },
   "x-roles-legend": {
+    "housekeeping": "Hourly housekeeper logged into Admin (HK-1). Accepted only from admin-bff; reads only its own cleanings / extra hours / pay (forced by X-EI-Actor-Id), never guest names, phones or door codes.",
     "default": "x-roles absent = staff only [manager, receptionist] (PTN-1 default-deny). A role not listed gets 403 FORBIDDEN_ROLE.",
     "partner": "Sales partner logged into Admin (PTN-1). Accepted only from admin-bff; X-EI-Actor-Id is the partner account id. Sees list prices + partnerPricing, never guest PII, promotions, vouchers or custom prices."
   },
@@ -19,7 +20,7 @@
     "parameters": {
       "Caller": { "name": "X-EI-Caller", "in": "header", "required": true, "schema": { "enum": ["admin-bff", "agent-core"] } },
       "ActorId": { "name": "X-EI-Actor-Id", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^\\d{1,12}$" } },
-      "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist", "partner"] } },
+      "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist", "partner", "housekeeping"] } },
       "ActorName": { "name": "X-EI-Actor-Name", "in": "header", "required": false, "schema": { "type": "string", "description": "encodeURIComponent(display name)" } },
       "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$" }, "description": "Scope = operation:caller:actor. Same key + same body → replay (200, replayed=true); same key + different body → 409 IDEMPOTENCY_KEY_REUSED. TTL 7 days." },
       "BookingId": { "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,64}$" } },
@@ -438,6 +439,8 @@
           "reconciliationStatus": { "enum": ["ok", "needs_review"] },
           "channel": { "$ref": "#/components/schemas/SessionChannel" },
           "partner": { "$ref": "#/components/schemas/PartnerAttribution" },
+          "housekeeper": { "$ref": "#/components/schemas/HousekeeperRef" },
+          "housekeepingVersion": { "type": "integer", "description": "HK-1: send as expectedVersion to PUT /bookings/{id}/housekeeping (0 = never assigned)" },
           "sessionId": { "$ref": "#/components/schemas/NullableString" },
           "voucher": {
             "type": ["object", "null"],
@@ -1371,6 +1374,14 @@
         },
         "description": "PTN-3: sold through a partner — money snapshot at approval; null for direct bookings. Admin shows commission to managers only."
       },
+      "HousekeeperRef": {"type":["object","null"],"additionalProperties":false,"required":["id","name"],"description":"HK-1: the hourly housekeeper assigned to clean the booking (null = nobody)","properties":{"id":{"type":"integer"},"name":{"$ref":"#/components/schemas/NullableString"}}},
+      "HousekeepingCleaning": {"type":"object","additionalProperties":false,"required":["bookingId","room","bookingType","checkinAt","checkoutAt","cleanStartAt","cleanEndAt","cleaningDate","bookingStatus","state","minutes","numGuests","guestName","housekeeper","assignmentVersion"],"properties":{"bookingId":{"type":"string"},"room":{"type":"object","additionalProperties":false,"required":["id","name","roomNumber","roomClass","propertyId","propertyName"],"properties":{"id":{"type":"string"},"name":{"$ref":"#/components/schemas/NullableString"},"roomNumber":{"$ref":"#/components/schemas/NullableString"},"roomClass":{"$ref":"#/components/schemas/NullableString"},"propertyId":{"$ref":"#/components/schemas/NullableString"},"propertyName":{"$ref":"#/components/schemas/NullableString"}}},"bookingType":{"type":"string"},"checkinAt":{"type":"string"},"checkoutAt":{"type":"string"},"cleanStartAt":{"type":"string"},"cleanEndAt":{"type":"string"},"cleaningDate":{"type":"string"},"bookingStatus":{"enum":["pending","confirmed","cancelled","no_show"]},"state":{"enum":["planned","counted","void"]},"minutes":{"type":"integer"},"numGuests":{"type":"integer"},"guestName":{"$ref":"#/components/schemas/NullableString","description":"null for a housekeeper"},"housekeeper":{"$ref":"#/components/schemas/HousekeeperRef"},"assignmentVersion":{"type":"integer","description":"0 = never assigned; send as expectedVersion"},"hourlyRate":{"type":"integer"},"amount":{"type":"integer"}}},
+      "HousekeepingTaskList": {"type":"object","additionalProperties":false,"required":["from","to","housekeeperId","computedAt","tasks","counts"],"properties":{"from":{"type":"string"},"to":{"type":"string"},"housekeeperId":{"type":["integer","null"]},"computedAt":{"type":"string"},"tasks":{"type":"array","items":{"$ref":"#/components/schemas/HousekeepingCleaning"}},"counts":{"type":"object","additionalProperties":false,"required":["total","assigned","unassigned"],"properties":{"total":{"type":"integer"},"assigned":{"type":"integer"},"unassigned":{"type":"integer"}}}}},
+      "HousekeepingExtraHours": {"type":"object","additionalProperties":false,"required":["id","housekeeper","workDate","minutes","kind","kindLabel","note","createdBy","version","createdAt","updatedAt"],"properties":{"id":{"type":"string"},"housekeeper":{"type":"object","additionalProperties":false,"required":["id","name"],"properties":{"id":{"type":"integer"},"name":{"$ref":"#/components/schemas/NullableString"}}},"workDate":{"type":"string"},"minutes":{"type":"integer"},"kind":{"enum":["corridor","assist","other"]},"kindLabel":{"type":"string"},"note":{"$ref":"#/components/schemas/NullableString"},"createdBy":{"type":"object","additionalProperties":false,"required":["id","name"],"properties":{"id":{"type":"integer"},"name":{"$ref":"#/components/schemas/NullableString"}}},"version":{"type":"integer"},"createdAt":{"type":"string"},"updatedAt":{"type":"string"},"hourlyRate":{"type":"integer"},"amount":{"type":"integer"},"deleted":{"type":"boolean"}}},
+      "HousekeepingExtraHoursEnvelope": {"type":"object","additionalProperties":false,"required":["entry"],"properties":{"entry":{"oneOf":[{"$ref":"#/components/schemas/HousekeepingExtraHours"},{"type":"null"}]},"replayed":{"type":"boolean"}}},
+      "HousekeepingRates": {"type":"object","additionalProperties":false,"required":["current","rates"],"properties":{"current":{"type":"integer"},"rates":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["effectiveFrom","hourlyRate","setBy","updatedAt"],"properties":{"effectiveFrom":{"type":"string"},"hourlyRate":{"type":"integer"},"setBy":{"$ref":"#/components/schemas/NullableString"},"updatedAt":{"type":"string"}}}},"replayed":{"type":"boolean"}}},
+      "HousekeepingTotals": {"type":"object","additionalProperties":false,"required":["cleanings","cleaningMinutes","extraMinutes","totalMinutes","amount","plannedMinutes","plannedAmount"],"properties":{"cleanings":{"type":"object","additionalProperties":false,"required":["counted","planned","void"],"properties":{"counted":{"type":"integer"},"planned":{"type":"integer"},"void":{"type":"integer"}}},"cleaningMinutes":{"type":"integer"},"extraMinutes":{"type":"integer"},"totalMinutes":{"type":"integer"},"amount":{"type":"integer"},"plannedMinutes":{"type":"integer"},"plannedAmount":{"type":"integer"}}},
+      "HousekeepingReport": {"type":"object","additionalProperties":false,"required":["month","computedAt","rates","rows","totals","detail"],"properties":{"month":{"type":"string"},"computedAt":{"type":"string"},"rates":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["effectiveFrom","hourlyRate"],"properties":{"effectiveFrom":{"type":"string"},"hourlyRate":{"type":"integer"}}}},"rows":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["housekeeperId","name","cleanings","cleaningMinutes","extraMinutes","totalMinutes","amount","plannedMinutes","plannedAmount"],"properties":{"housekeeperId":{"type":"integer"},"name":{"$ref":"#/components/schemas/NullableString"},"cleanings":{"type":"object","additionalProperties":false,"required":["counted","planned","void"],"properties":{"counted":{"type":"integer"},"planned":{"type":"integer"},"void":{"type":"integer"}}},"cleaningMinutes":{"type":"integer"},"extraMinutes":{"type":"integer"},"totalMinutes":{"type":"integer"},"amount":{"type":"integer"},"plannedMinutes":{"type":"integer"},"plannedAmount":{"type":"integer"}}}},"totals":{"$ref":"#/components/schemas/HousekeepingTotals"},"detail":{"type":["object","null"],"additionalProperties":false,"required":["housekeeperId","cleanings","extras"],"properties":{"housekeeperId":{"type":"integer"},"cleanings":{"type":"array","items":{"$ref":"#/components/schemas/HousekeepingCleaning"}},"extras":{"type":"array","items":{"$ref":"#/components/schemas/HousekeepingExtraHours"}}}}}},
       "PartnerChip": {
         "type": [
           "object",
@@ -2184,6 +2195,7 @@
           "remainingPaidAt": { "$ref": "#/components/schemas/NullableInstant" },
           "channel": { "description": "LSB-5: booking-session channel (web | admin | chat); null for legacy bookings.", "$ref": "#/components/schemas/NullableString" },
           "partner": { "$ref": "#/components/schemas/PartnerChip" },
+          "housekeeper": { "$ref": "#/components/schemas/HousekeeperRef" },
           "voucherCode": { "description": "LSB-5: stamp voucher redeemed on this booking.", "$ref": "#/components/schemas/NullableString" },
           "modNo": { "type": "integer", "description": "Legacy alias of version." },
           "version": { "type": "integer" }
@@ -2302,6 +2314,7 @@
           "depositStatus": { "enum": ["none", "deposit_paid", "fully_paid"] },
           "channel": { "$ref": "#/components/schemas/NullableString" },
           "partner": { "$ref": "#/components/schemas/PartnerChip" },
+          "housekeeper": { "$ref": "#/components/schemas/HousekeeperRef" },
           "status": { "enum": ["pending", "confirmed"] },
           "loyaltySyncStatus": { "$ref": "#/components/schemas/LoyaltySyncStatus" },
           "loyaltyTier": { "$ref": "#/components/schemas/NullableString" },
@@ -3532,6 +3545,690 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PartnerCommissionReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/tasks": {
+      "get": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager",
+          "housekeeping"
+        ],
+        "operationId": "listHousekeepingTasks",
+        "summary": "HK-1: cleanings (one per booking, 60' after checkout) by checkout day (≤ 62 days). A housekeeper gets only its own and never the guest name.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "housekeeperId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(all|\\d{1,12})$"
+            }
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[01]$"
+            }
+          },
+          {
+            "name": "propertyId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingTaskList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/bookings/{bookingId}/housekeeping": {
+      "put": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "assignHousekeeper",
+        "x-idempotency": "required",
+        "summary": "HK-1: assign / change / remove the housekeeper of one booking (expectedVersion 0 = never assigned).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/BookingId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "housekeeperId"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "housekeeperId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Admin account id (role housekeeping); null = unassign"
+                  },
+                  "housekeeperName": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "required with housekeeperId (the BFF fills it from the Admin account)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assigned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "task"
+                  ],
+                  "properties": {
+                    "task": {
+                      "$ref": "#/components/schemas/HousekeepingCleaning"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/assignments": {
+      "post": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "assignHousekeeperBulk",
+        "x-idempotency": "required",
+        "summary": "HK-1: assign (or unassign) up to 30 bookings in one all-or-nothing batch; 409 VERSION_CONFLICT lists bookingIds.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items",
+                  "housekeeperId"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "bookingId",
+                        "expectedVersion"
+                      ],
+                      "properties": {
+                        "bookingId": {
+                          "type": "string"
+                        },
+                        "expectedVersion": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  },
+                  "housekeeperId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Admin account id (role housekeeping); null = unassign"
+                  },
+                  "housekeeperName": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "required with housekeeperId (the BFF fills it from the Admin account)"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assigned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tasks"
+                  ],
+                  "properties": {
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HousekeepingCleaning"
+                      }
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/extra-hours": {
+      "get": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager",
+          "housekeeping"
+        ],
+        "operationId": "listHousekeepingExtraHours",
+        "summary": "HK-1: extra hours (corridor / assist / other) by work date; a housekeeper gets only its own.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          {
+            "name": "housekeeperId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(all|\\d{1,12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "to",
+                    "entries"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HousekeepingExtraHours"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "createHousekeepingExtraHours",
+        "x-idempotency": "required",
+        "summary": "HK-1: add extra hours (minutes 30..720, step 30; kind other needs a note).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "housekeeperId",
+                  "housekeeperName",
+                  "workDate",
+                  "minutes",
+                  "kind"
+                ],
+                "properties": {
+                  "housekeeperId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Admin account id (role housekeeping); null = unassign"
+                  },
+                  "housekeeperName": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "required with housekeeperId (the BFF fills it from the Admin account)"
+                  },
+                  "workDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 30,
+                    "maximum": 720,
+                    "multipleOf": 30
+                  },
+                  "kind": {
+                    "enum": [
+                      "corridor",
+                      "assist",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingExtraHoursEnvelope"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingExtraHoursEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/extra-hours/{entryId}": {
+      "patch": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "updateHousekeepingExtraHours",
+        "x-idempotency": "required",
+        "summary": "HK-1: edit extra hours (expectedVersion).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/EntryId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "workDate": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 30,
+                    "maximum": 720,
+                    "multipleOf": 30
+                  },
+                  "kind": {
+                    "enum": [
+                      "corridor",
+                      "assist",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingExtraHoursEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/extra-hours/{entryId}/delete": {
+      "post": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "deleteHousekeepingExtraHours",
+        "x-idempotency": "required",
+        "summary": "HK-1: remove extra hours (soft delete, expectedVersion).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/EntryId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingExtraHoursEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/housekeeping/rates": {
+      "get": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "listHousekeepingRates",
+        "summary": "HK-1: hourly rate history (one rate for everyone); current = rate of today.",
+        "responses": {
+          "200": {
+            "description": "Rates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingRates"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "operationId": "setHousekeepingRate",
+        "x-idempotency": "required",
+        "summary": "HK-1: set the hourly rate from a date (same date again = replace). Work is paid at the rate of its own day.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "effectiveFrom",
+                  "hourlyRate"
+                ],
+                "properties": {
+                  "effectiveFrom": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "hourlyRate": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingRates"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/reports/housekeeping": {
+      "get": {
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager",
+          "housekeeping"
+        ],
+        "operationId": "housekeepingReport",
+        "summary": "HK-1: month per housekeeper — cleanings counted (confirmed + checkout passed) / planned / void (cancelled, no-show), extra hours, total hours × rate of each day. detail when one housekeeper is asked (always for a housekeeper). No month lock: always live.",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "housekeeperId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^(all|\\d{1,12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HousekeepingReport"
                 }
               }
             }
