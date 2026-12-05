@@ -28,8 +28,16 @@ test("buildUpsertStaffSql builds an idempotent staff upsert compatible with logi
 test("buildUpsertStaffSql validates phone, role, name, and bcrypt hash", () => {
   const validHash = "$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
   assert.throws(
-    () => buildUpsertStaffSql({ phone: "abc", passwordHash: validHash, fullName: "Lễ tân Demo" }),
-    /Invalid phone format/
+    () => buildUpsertStaffSql({ phone: "ab", passwordHash: validHash, fullName: "Lễ tân Demo" }),
+    /Invalid login/
+  );
+  assert.throws(
+    () => buildUpsertStaffSql({ phone: "1manor", passwordHash: validHash, fullName: "Lễ tân Demo" }),
+    /Invalid login/
+  );
+  assert.throws(
+    () => buildUpsertStaffSql({ phone: "manor partner", passwordHash: validHash, fullName: "Lễ tân Demo" }),
+    /Invalid login/
   );
   assert.throws(
     () => buildUpsertStaffSql({ phone: "0909000001", passwordHash: validHash, fullName: "   " }),
@@ -62,4 +70,12 @@ test("parseArgs parses CLI options cleanly", () => {
   assert.equal(parsed.role, "manager");
   assert.equal(parsed.outPath, ".backfill/staff.sql");
   assert.equal(parsed.isActive, false);
+});
+
+test("buildUpsertStaffSql accepts a lowercase login name for partner accounts (PTN-1)", () => {
+  const validHash = "$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
+  const sql = buildUpsertStaffSql({ phone: "Manor_Partner", passwordHash: validHash, fullName: "Manor Partner", role: "partner" });
+  assert.match(sql, /'manor_partner'/);
+  assert.match(sql, /'partner'/);
+  assert.equal(parseArgs(["--login", "manor_partner"]).phone, "manor_partner");
 });
