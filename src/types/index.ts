@@ -12,7 +12,7 @@ export type DepositStatus = "none" | "deposit_paid" | "fully_paid";
 
 export type LoyaltyTier = "new" | "bronze" | "silver" | "gold";
 
-export type StaffRole = "admin" | "receptionist" | "manager";
+export type StaffRole = "admin" | "receptionist" | "manager" | "partner";
 
 export type LoyaltySyncStatus = "not_applicable" | "pending" | "synced" | "failed";
 
@@ -195,8 +195,33 @@ export interface ControlFields {
   mod_no: number;
 }
 
+/** PTN-3: "Nguồn bán" chip — who sold the booking (null = direct). Gantt / roster / list rows. */
+export interface PartnerChip {
+  partnerId: number;
+  name: string | null;
+  requestRef: string | null;
+  segmentIndex: number;
+  segmentCount: number;
+}
+
+/** PTN-3: full attribution on the booking detail — money snapshot at approval. Commission: managers only. */
+export interface PartnerAttribution extends PartnerChip {
+  requestId: string | null;
+  listPrice: number;
+  serviceFeeBps: number;
+  serviceFee: number;
+  guestTotal: number;
+  commissionBps: number;
+  commission: number;
+  commissionStatus: "provisional" | "earned" | "void";
+}
+
 export interface Booking extends ControlFields {
   id: string;
+  /** booking channel (web | admin | chat | partner); null for legacy bookings */
+  channel?: string | null;
+  /** PTN-3: sold through a partner */
+  partner?: PartnerAttribution | null;
   property_id: string;
   room_id: string;
   room_name?: string;
@@ -304,8 +329,10 @@ export interface EventLog {
 // Gantt response types
 export interface GanttBookingItem {
   id: string;
-  /** LSB-5: "web" = the guest booked on the landing page by themself */
+  /** LSB-5: "web" = the guest booked on the landing page by themself; PTN-3: "partner" */
   channel?: string | null;
+  /** PTN-3: sold through a partner (chip on the bar / card); the detail carries the full attribution */
+  partner?: PartnerChip | PartnerAttribution | null;
   voucherCode?: string | null;
   roomId: string;
   guestName: string;
@@ -492,6 +519,8 @@ export interface DailyRosterItem {
   isDeposit?: boolean;
   depositStatus?: DepositStatus;
   channel?: string | null;
+  /** PTN-3: "Partner" label on the roster */
+  partner?: PartnerChip | null;
   status: BookingStatus;
   doorCode?: string;
   doorCodeGate?: string | null;

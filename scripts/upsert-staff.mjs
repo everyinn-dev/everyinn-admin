@@ -24,7 +24,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const VALID_ROLES = new Set(["receptionist", "manager"]);
+// PTN-1: "partner" = sales partner account (logs into /partner only; dev admin-db needs migration 0002)
+const VALID_ROLES = new Set(["receptionist", "manager", "partner"]);
 
 export function quoteSql(value) {
   const s = String(value ?? "");

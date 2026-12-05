@@ -3,7 +3,7 @@
   "info": {
     "title": "Every Inn Agent Core — AdminApi (staff API)",
     "version": "agent-internal-v1",
-    "description": "Provider-owned contract of everyinn-agent-core (ADR-013/014). Reachable ONLY through the Service Binding `{ service: everyinn-agent-core(-dev), entrypoint: AdminApi }` held by everyinn-admin — the public workers.dev URL serves only /health and /webhooks/*. Headers: X-EI-Caller: admin-bff, X-EI-Actor-Id (digits), X-EI-Actor-Role (manager|receptionist), X-EI-Actor-Name (URI-encoded). Door codes are never logged; plaintext only on reveal=1 endpoints. Errors: { error: { code, message, request_id, details? } }. Responses are Cache-Control: private, no-store."
+    "description": "Provider-owned contract of everyinn-agent-core (ADR-013/014). Reachable ONLY through the Service Binding `{ service: everyinn-agent-core(-dev), entrypoint: AdminApi }` held by everyinn-admin — the public workers.dev URL serves only /health and /webhooks/*. Headers: X-EI-Caller: admin-bff, X-EI-Actor-Id (digits), X-EI-Actor-Role (manager|receptionist|partner — partner reaches only operations whose x-roles list it; default x-roles = [manager, receptionist]), X-EI-Actor-Name (URI-encoded). Door codes are never logged; plaintext only on reveal=1 endpoints. Errors: { error: { code, message, request_id, details? } }. Responses are Cache-Control: private, no-store."
   },
   "servers": [
     {
@@ -13,6 +13,11 @@
   ],
   "x-callers-legend": {
     "admin-bff": "Admin BFF (everyinn-admin) — the only caller of AdminApi"
+  },
+  "x-roles-legend": {
+    "manager": "Quản lý",
+    "receptionist": "Lễ tân",
+    "partner": "Đối tác bán phòng (PTN-1) — only operations listing it in x-roles; default-deny everywhere else (403 FORBIDDEN_ROLE)"
   },
   "paths": {
     "/health": {
@@ -42,6 +47,82 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/internal/v1/partner-requests/{requestId}/sync": {
+      "post": {
+        "operationId": "syncPartnerRequestCard",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager",
+          "receptionist",
+          "partner"
+        ],
+        "summary": "PTN-4: bring the Telegram card of a partner booking request in line with Booking Core now (Admin calls it after every write; best effort — the cron reconciler converges anyway). A partner may sync only its own requests (404 otherwise).",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{3,80}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Card state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "requestId",
+                    "status",
+                    "version",
+                    "card"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "reviewing",
+                        "approved",
+                        "rejected",
+                        "cancelled",
+                        "expired"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "card": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "edited",
+                        "unchanged",
+                        "skipped",
+                        "failed"
+                      ],
+                      "description": "sent = first card posted; edited = card redrawn; skipped = closed before a card was needed, or another sync is posting it; failed = Telegram did not answer (the cron retries)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -5172,6 +5253,7 @@
           "paidAmount": { "type": "integer" },
           "remaining": { "type": "integer" },
           "pricing": { "type": ["object", "null"] },
+          "priceNotice": { "type": ["object", "null"], "description": "PC-2: a promotion ended / changed before the guest paid — the hold was re-priced. { message, oldPayable, newPayable, oldPromotion, newPromotion, reason: PROMOTION_ENDED|PROMOTION_EDITED, at }. Null once paid.", "properties": { "message": { "type": "string" }, "oldPayable": { "type": "integer" }, "newPayable": { "type": "integer" }, "oldPromotion": { "type": ["string", "null"] }, "newPromotion": { "type": ["string", "null"] }, "reason": { "type": "string", "enum": ["PROMOTION_ENDED", "PROMOTION_EDITED"] }, "at": { "type": "string" } } },
           "guest": { "type": ["object", "null"] },
           "payment": { "type": ["object", "null"] },
           "bookingId": { "type": ["string", "null"] },

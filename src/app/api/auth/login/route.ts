@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { createSession, SESSION_COOKIE_NAME, SESSION_DURATION_DAYS, verifyPassword } from "@/lib/auth";
 import { logEvent } from "@/lib/audit";
-import { isAiNavEnabled, isRoomPricingEnabled } from "@/lib/features";
+import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
+import { homePathFor, isRole, type Role } from "@/lib/rbac";
 
 export async function POST(req: NextRequest) {
   try {
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
         phone: string;
         password_hash: string;
         full_name: string;
-        role: 'receptionist' | 'manager';
+        role: string;
       }>();
 
     if (!staffUser) {
@@ -44,11 +45,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // PTN-1: an account whose role this app does not know cannot log in (default-deny)
+    if (!isRole(staffUser.role)) {
+      return NextResponse.json({ error: "Tài khoản chưa được cấp quyền sử dụng." }, { status: 403 });
+    }
+    const role: Role = staffUser.role;
+    if (role === "partner" && !(await isPartnerPortalEnabled())) {
+      return NextResponse.json({ error: "Cổng đối tác chưa được mở. Vui lòng liên hệ Every Inn." }, { status: 403 });
+    }
+
     const sessionToken = await createSession(db, {
       id: staffUser.id,
       phone: staffUser.phone,
       full_name: staffUser.full_name,
-      role: staffUser.role,
+      role,
     });
     await logEvent(db, "STAFF_LOGIN", "staff", String(staffUser.id), { phone: cleanPhone }, staffUser.id);
 
@@ -61,7 +71,8 @@ export async function POST(req: NextRequest) {
         id: staffUser.id,
         phone: staffUser.phone,
         fullName: staffUser.full_name,
-        role: staffUser.role,
+        role,
+        homePath: homePathFor(role),
         expiresAt,
         aiNavEnabled,
         roomPricingEnabled,

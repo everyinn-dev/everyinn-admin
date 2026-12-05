@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { Staff } from "@/types";
 import { signStaffJwt, verifyStaffJwt, JWT_EXPIRATION_SECONDS } from "./jwt";
+import { can, isRole, isStaffRole, type Permission, type Role } from "./rbac";
+import { isPartnerPortalEnabled } from "./features";
 
 export const SESSION_COOKIE_NAME = "everyinn_admin_session";
 // 1 Day expiration standard
@@ -22,20 +24,20 @@ export async function hashPassword(password: string): Promise<string> {
  */
 export async function createSession(
   db: D1Database,
-  staff: number | { id: number; phone: string; full_name: string; role: "receptionist" | "manager" }
+  staff: number | { id: number; phone: string; full_name: string; role: Role }
 ): Promise<string> {
   let staffId: number;
   let staffPhone: string = "";
   let staffName: string = "";
-  let staffRole: "receptionist" | "manager" = "receptionist";
+  let staffRole: Role = "receptionist";
 
   if (typeof staff === "number") {
     staffId = staff;
     const user = await db
       .prepare("SELECT id, phone, full_name, role FROM staff WHERE id = ? LIMIT 1")
       .bind(staffId)
-      .first<{ id: number; phone: string; full_name: string; role: "receptionist" | "manager" }>();
-    if (user) {
+      .first<{ id: number; phone: string; full_name: string; role: Role }>();
+    if (user && isRole(user.role)) {
       staffPhone = user.phone;
       staffName = user.full_name;
       staffRole = user.role;
@@ -82,11 +84,20 @@ export async function destroySession(db: D1Database, token: string): Promise<voi
 }
 
 /**
- * Retrieves the currently authenticated staff.
+ * PTN-1: the currently authenticated STAFF member (manager / receptionist) — null for anyone else, partners included.
+ * Every pre-existing BFF route starts with this call, so a new role is denied there by construction.
+ */
+export async function getCurrentStaff(db?: D1Database): Promise<Staff | null> {
+  const principal = await getCurrentPrincipal(db);
+  return principal && isStaffRole(principal.role) ? principal : null;
+}
+
+/**
+ * Whoever is logged in (staff or partner), from the JWT.
  * Priority 1: Fast-path via Web Crypto API verification (HS256) -> ZERO D1 QUERIES & <0.1ms latency!
  * Priority 2: Fallback to D1 staff_sessions table for backwards compatibility with active legacy sessions.
  */
-export async function getCurrentStaff(db?: D1Database): Promise<Staff | null> {
+export async function getCurrentPrincipal(db?: D1Database): Promise<Staff | null> {
   try {
     const cookieStore = await cookies();
     const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -95,6 +106,7 @@ export async function getCurrentStaff(db?: D1Database): Promise<Staff | null> {
     // 1. Fast-path: Verify JWT via Web Crypto API (HS256) - Zero D1 reads!
     const payload = await verifyStaffJwt(token);
     if (payload) {
+      if (!isRole(payload.role)) return null; // unknown role: default-deny
       return {
         id: payload.sub,
         phone: payload.phone,
@@ -120,13 +132,13 @@ export async function getCurrentStaff(db?: D1Database): Promise<Staff | null> {
           id: number;
           phone: string;
           full_name: string;
-          role: "receptionist" | "manager";
+          role: Role;
           is_active: number;
           created_at: string;
           expires_at: string;
         }>();
 
-      if (row) {
+      if (row && isRole(row.role)) {
         return {
           id: row.id,
           phone: row.phone,
@@ -143,4 +155,29 @@ export async function getCurrentStaff(db?: D1Database): Promise<Staff | null> {
     console.error("Error in getCurrentStaff:", err);
     return null;
   }
+}
+
+export type PermissionResult = { ok: true; principal: Staff } | { ok: false; response: Response };
+
+/**
+ * PTN-1 gate for routes opened to roles other than staff (the partner portal, partner-request review…).
+ * `fresh` re-reads the account by primary key so deactivating a partner or changing its role takes effect at once
+ * (the JWT alone would stay valid for up to 24 h). The partner portal is also behind PARTNER_PORTAL_ENABLED.
+ */
+export async function requirePermission(permission: Permission, opts: { db?: D1Database; fresh?: boolean } = {}): Promise<PermissionResult> {
+  const deny = (status: number, error: string, code: string): PermissionResult => ({ ok: false, response: Response.json({ error, code }, { status }) });
+  const principal = await getCurrentPrincipal(opts.db);
+  if (!principal) return deny(401, "Unauthorized", "UNAUTHENTICATED");
+  if (permission === "partner.portal" && !(await isPartnerPortalEnabled())) return deny(404, "Cổng đối tác chưa được mở.", "PARTNER_PORTAL_DISABLED");
+  let current = principal;
+  if (opts.fresh && opts.db) {
+    const row = await opts.db
+      .prepare("SELECT id, phone, full_name, role, is_active FROM staff WHERE id = ? LIMIT 1")
+      .bind(principal.id)
+      .first<{ id: number; phone: string; full_name: string; role: string; is_active: number }>();
+    if (!row || row.is_active !== 1 || !isRole(row.role)) return deny(401, "Tài khoản đã bị khoá hoặc không còn tồn tại.", "ACCOUNT_DISABLED");
+    current = { ...principal, phone: row.phone, full_name: row.full_name, role: row.role };
+  }
+  if (!can(current.role, permission)) return deny(403, "Tài khoản của bạn không có quyền dùng chức năng này.", "FORBIDDEN_ROLE");
+  return { ok: true, principal: current };
 }

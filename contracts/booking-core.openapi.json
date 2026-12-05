@@ -11,11 +11,15 @@
     "agent-core": "AI receptionist + booking-session engine (everyinn-agent-core, ADR-013 / LSB) — only operations whose x-callers list it; others return 403 FORBIDDEN_CALLER",
     "landing-bff": "Public landing BFF (every-inn-booking, LSB-1) — read-only storefront routes only (storefront, inventory version, availability search, quotes, public promotions)"
   },
+  "x-roles-legend": {
+    "default": "x-roles absent = staff only [manager, receptionist] (PTN-1 default-deny). A role not listed gets 403 FORBIDDEN_ROLE.",
+    "partner": "Sales partner logged into Admin (PTN-1). Accepted only from admin-bff; X-EI-Actor-Id is the partner account id. Sees list prices + partnerPricing, never guest PII, promotions, vouchers or custom prices."
+  },
   "components": {
     "parameters": {
       "Caller": { "name": "X-EI-Caller", "in": "header", "required": true, "schema": { "enum": ["admin-bff", "agent-core"] } },
       "ActorId": { "name": "X-EI-Actor-Id", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^\\d{1,12}$" } },
-      "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist"] } },
+      "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist", "partner"] } },
       "ActorName": { "name": "X-EI-Actor-Name", "in": "header", "required": false, "schema": { "type": "string", "description": "encodeURIComponent(display name)" } },
       "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$" }, "description": "Scope = operation:caller:actor. Same key + same body → replay (200, replayed=true); same key + different body → 409 IDEMPOTENCY_KEY_REUSED. TTL 7 days." },
       "BookingId": { "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,64}$" } },
@@ -433,6 +437,7 @@
           },
           "reconciliationStatus": { "enum": ["ok", "needs_review"] },
           "channel": { "$ref": "#/components/schemas/SessionChannel" },
+          "partner": { "$ref": "#/components/schemas/PartnerAttribution" },
           "sessionId": { "$ref": "#/components/schemas/NullableString" },
           "voucher": {
             "type": ["object", "null"],
@@ -945,6 +950,7 @@
                 }
               },
               "estimatedTotal": { "$ref": "#/components/schemas/Vnd" },
+              "partnerPricing": { "$ref": "#/components/schemas/PartnerPricing" },
               "isFinal": { "const": false },
               "calculatedAt": { "$ref": "#/components/schemas/Instant" },
               "checksum": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -979,6 +985,1040 @@
             "additionalProperties": false,
             "required": ["available", "conflicts"],
             "properties": { "available": { "type": "boolean" }, "conflicts": { "type": "array", "items": { "$ref": "#/components/schemas/Conflict" } } }
+          }
+        }
+      },
+      "PartnerPricing": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "PTN-2: only for the partner role. serviceFee = round1000(listPrice × serviceFeeBps), guestTotal = listPrice + serviceFee, commission = round1000(guestTotal × commissionBps). Split stays: per segment, then summed.",
+        "required": [
+          "listPrice",
+          "serviceFeeBps",
+          "serviceFee",
+          "guestTotal",
+          "commissionBps",
+          "commission"
+        ],
+        "properties": {
+          "listPrice": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "serviceFeeBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "guestTotal": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "commissionBps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Vnd"
+          }
+        }
+      },
+      "SplitStaySegment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "room",
+          "checkinAt",
+          "checkoutAt",
+          "nights",
+          "price"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "room": {
+            "$ref": "#/components/schemas/Room"
+          },
+          "checkinAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "checkoutAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "nights": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "price": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ratePlanCode",
+              "basePrice",
+              "holidaySurcharge",
+              "extraGuestFee",
+              "extraFee",
+              "earlyCheckinHours",
+              "lateCheckoutHours",
+              "subtotal",
+              "lines",
+              "nightly"
+            ],
+            "properties": {
+              "ratePlanCode": {
+                "$ref": "#/components/schemas/RatePlanCode"
+              },
+              "basePrice": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "holidaySurcharge": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "extraGuestFee": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "extraFee": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "earlyCheckinHours": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "lateCheckoutHours": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "subtotal": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PriceLine"
+                }
+              },
+              "nightly": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "date",
+                    "price"
+                  ],
+                  "properties": {
+                    "date": {
+                      "$ref": "#/components/schemas/BusinessDate"
+                    },
+                    "price": {
+                      "$ref": "#/components/schemas/Vnd"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "partnerPricing": {
+            "$ref": "#/components/schemas/PartnerPricing"
+          }
+        }
+      },
+      "SplitStayPlan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rank",
+          "kind",
+          "moves",
+          "classChanges",
+          "moveSummary",
+          "segments",
+          "totals"
+        ],
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "enum": [
+              "same_class",
+              "mixed_class"
+            ]
+          },
+          "moves": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "classChanges": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "moveSummary": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "at",
+                "date",
+                "fromRoomId",
+                "toRoomId"
+              ],
+              "properties": {
+                "at": {
+                  "$ref": "#/components/schemas/Instant"
+                },
+                "date": {
+                  "$ref": "#/components/schemas/BusinessDate"
+                },
+                "fromRoomId": {
+                  "type": "string"
+                },
+                "toRoomId": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/SplitStaySegment"
+            }
+          },
+          "totals": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nights",
+              "subtotal"
+            ],
+            "properties": {
+              "nights": {
+                "type": "integer",
+                "minimum": 2
+              },
+              "subtotal": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "partnerPricing": {
+                "$ref": "#/components/schemas/PartnerPricing"
+              }
+            }
+          }
+        }
+      },
+      "SplitStayResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "propertyId",
+          "checkinAt",
+          "checkoutAt",
+          "numGuests",
+          "computedAt",
+          "mode",
+          "plans"
+        ],
+        "properties": {
+          "propertyId": {
+            "type": "string"
+          },
+          "checkinAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "checkoutAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "numGuests": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "computedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "mode": {
+            "enum": [
+              "plan",
+              "validate"
+            ]
+          },
+          "continuousAvailable": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "mode=plan: rooms of the property free for the WHOLE stay (UI shows the split hint when < 3)"
+          },
+          "continuousRoomIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "valid": {
+            "type": "boolean",
+            "description": "mode=validate"
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "segmentIndex": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            ]
+          },
+          "plans": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/SplitStayPlan"
+            }
+          }
+        }
+      },
+      "PartnerAttribution": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+          "partnerId",
+          "name",
+          "requestId",
+          "requestRef",
+          "segmentIndex",
+          "segmentCount",
+          "listPrice",
+          "serviceFeeBps",
+          "serviceFee",
+          "guestTotal",
+          "commissionBps",
+          "commission",
+          "commissionStatus"
+        ],
+        "properties": {
+          "partnerId": {
+            "type": "integer"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "requestRef": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "segmentIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "segmentCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "listPrice": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "serviceFeeBps": {
+            "type": "integer"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "guestTotal": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "commissionBps": {
+            "type": "integer"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "commissionStatus": {
+            "enum": [
+              "provisional",
+              "earned",
+              "void"
+            ],
+            "description": "provisional = not checked out yet; earned = confirmed and check-out passed; void = cancelled / no-show"
+          }
+        },
+        "description": "PTN-3: sold through a partner — money snapshot at approval; null for direct bookings. Admin shows commission to managers only."
+      },
+      "PartnerChip": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "required": [
+          "partnerId",
+          "name",
+          "requestRef",
+          "segmentIndex",
+          "segmentCount"
+        ],
+        "properties": {
+          "partnerId": {
+            "type": "integer"
+          },
+          "name": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "requestRef": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "segmentIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "segmentCount": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SegmentProblem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segmentIndex",
+          "roomId",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "segmentIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "RequestStatus": {
+        "enum": [
+          "pending",
+          "reviewing",
+          "approved",
+          "rejected",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "RequestBooking": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "roomId",
+          "roomName",
+          "roomNumber",
+          "roomClass",
+          "checkinAt",
+          "checkoutAt",
+          "status",
+          "totalPrice",
+          "segmentIndex",
+          "commission",
+          "commissionStatus"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "roomId": {
+            "type": "string"
+          },
+          "roomName": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "roomNumber": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "roomClass": {
+            "$ref": "#/components/schemas/RoomClass"
+          },
+          "checkinAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "checkoutAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingStatus"
+          },
+          "totalPrice": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "segmentIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "commissionStatus": {
+            "enum": [
+              "provisional",
+              "earned",
+              "void"
+            ],
+            "description": "provisional = not checked out yet; earned = confirmed and check-out passed; void = cancelled / no-show"
+          }
+        }
+      },
+      "BookingRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "ref",
+          "channel",
+          "propertyId",
+          "partner",
+          "status",
+          "isOpen",
+          "bookingType",
+          "checkinAt",
+          "checkoutAt",
+          "numGuests",
+          "earlyCheckinHours",
+          "lateCheckoutHours",
+          "isSplit",
+          "segments",
+          "guest",
+          "note",
+          "pricing",
+          "original",
+          "edited",
+          "review",
+          "decision",
+          "bookingIds",
+          "expiresAt",
+          "createdAt",
+          "updatedAt",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string",
+            "pattern": "^YC-\\d{6}-[A-Z2-9]{4}$"
+          },
+          "channel": {
+            "const": "partner"
+          },
+          "propertyId": {
+            "type": "string"
+          },
+          "partner": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "$ref": "#/components/schemas/NullableString"
+              }
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/RequestStatus"
+          },
+          "isOpen": {
+            "type": "boolean"
+          },
+          "bookingType": {
+            "enum": [
+              "hourly",
+              "overnight",
+              "dayuse"
+            ]
+          },
+          "checkinAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "checkoutAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "numGuests": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "earlyCheckinHours": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lateCheckoutHours": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isSplit": {
+            "type": "boolean"
+          },
+          "segments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/SplitStaySegment"
+            }
+          },
+          "guest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "phone",
+              "instagram",
+              "facebook",
+              "zalo"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "phone": {
+                "$ref": "#/components/schemas/NullableString"
+              },
+              "instagram": {
+                "$ref": "#/components/schemas/NullableString"
+              },
+              "facebook": {
+                "$ref": "#/components/schemas/NullableString"
+              },
+              "zalo": {
+                "$ref": "#/components/schemas/NullableString"
+              }
+            }
+          },
+          "note": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/PartnerPricing"
+          },
+          "original": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What the partner sent (the UI shows the owner's changes against it)."
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "review": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "by",
+              "at"
+            ],
+            "properties": {
+              "by": {
+                "$ref": "#/components/schemas/StaffRef"
+              },
+              "at": {
+                "$ref": "#/components/schemas/NullableInstant"
+              }
+            }
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "via",
+                  "by",
+                  "at",
+                  "rejectCode",
+                  "rejectLabel",
+                  "rejectReason"
+                ],
+                "properties": {
+                  "via": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "admin",
+                      "telegram",
+                      "partner",
+                      "system",
+                      null
+                    ]
+                  },
+                  "by": {
+                    "$ref": "#/components/schemas/StaffRef"
+                  },
+                  "at": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "rejectCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "no_room",
+                      "price_time",
+                      "guest_unconfirmed",
+                      "other",
+                      null
+                    ]
+                  },
+                  "rejectLabel": {
+                    "$ref": "#/components/schemas/NullableString"
+                  },
+                  "rejectReason": {
+                    "$ref": "#/components/schemas/NullableString"
+                  }
+                }
+              }
+            ]
+          },
+          "bookingIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bookings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestBooking"
+            }
+          },
+          "commissionSummary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provisional",
+              "earned",
+              "void",
+              "status"
+            ],
+            "properties": {
+              "provisional": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "earned": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "void": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "provisional",
+                  "earned",
+                  "void",
+                  null
+                ]
+              }
+            }
+          },
+          "expiresAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "BookingRequestEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request"
+        ],
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/BookingRequest"
+          },
+          "availability": {
+            "type": "array",
+            "description": "Staff, open requests: live conflicts per segment (empty = every room still free). Advisory — approve is the fence.",
+            "items": {
+              "$ref": "#/components/schemas/SegmentProblem"
+            }
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BookingRequestList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requests",
+          "nextCursor",
+          "counts"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/BookingRequest"
+            }
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "before"
+                ],
+                "properties": {
+                  "before": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "updatedAfter",
+                  "afterId"
+                ],
+                "properties": {
+                  "updatedAfter": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "afterId": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pending",
+              "reviewing",
+              "open"
+            ],
+            "properties": {
+              "pending": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reviewing": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "PartnerCommissionMoney": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bookings",
+          "listPrice",
+          "serviceFee",
+          "guestTotal",
+          "commission"
+        ],
+        "properties": {
+          "bookings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "listPrice": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "guestTotal": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "commission": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provisional",
+              "earned",
+              "void"
+            ],
+            "properties": {
+              "provisional": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "earned": {
+                "$ref": "#/components/schemas/Vnd"
+              },
+              "void": {
+                "$ref": "#/components/schemas/Vnd"
+              }
+            }
+          }
+        }
+      },
+      "PartnerCommissionReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "basis",
+          "computedAt",
+          "rows",
+          "totals"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "basis": {
+            "const": "checkin"
+          },
+          "computedAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "partnerId",
+                "partnerName",
+                "month",
+                "bookings",
+                "listPrice",
+                "serviceFee",
+                "guestTotal",
+                "commission"
+              ],
+              "properties": {
+                "partnerId": {
+                  "type": "integer"
+                },
+                "partnerName": {
+                  "$ref": "#/components/schemas/NullableString"
+                },
+                "month": {
+                  "type": "string"
+                },
+                "bookings": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "listPrice": {
+                  "$ref": "#/components/schemas/Vnd"
+                },
+                "serviceFee": {
+                  "$ref": "#/components/schemas/Vnd"
+                },
+                "guestTotal": {
+                  "$ref": "#/components/schemas/Vnd"
+                },
+                "commission": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "provisional",
+                    "earned",
+                    "void"
+                  ],
+                  "properties": {
+                    "provisional": {
+                      "$ref": "#/components/schemas/Vnd"
+                    },
+                    "earned": {
+                      "$ref": "#/components/schemas/Vnd"
+                    },
+                    "void": {
+                      "$ref": "#/components/schemas/Vnd"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PartnerCommissionMoney"
           }
         }
       },
@@ -1027,7 +2067,8 @@
                       "required": ["id", "code", "name", "discount"],
                       "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" }, "appliedNights": { "type": "integer", "minimum": 0, "description": "RP-6: nights the discount covers; absent = the whole stay" }, "totalNights": { "type": "integer", "minimum": 1 }, "stack": { "type": "array", "description": "PC-1: the promotions added together (2+, stack order); discount = their sum", "items": { "type": "object", "additionalProperties": false, "required": ["id", "code", "name", "discount"], "properties": { "id": { "type": "string" }, "code": { "$ref": "#/components/schemas/NullableString" }, "name": { "type": "string" }, "discount": { "$ref": "#/components/schemas/Vnd" } } } } }
                     },
-                    "total": { "description": "Only with applyPublicPromotions: subtotal − public promotion discount.", "$ref": "#/components/schemas/Vnd" }
+                    "total": { "description": "Only with applyPublicPromotions: subtotal − public promotion discount.", "$ref": "#/components/schemas/Vnd" },
+                    "partnerPricing": { "$ref": "#/components/schemas/PartnerPricing" }
                   }
                 },
                 "overnightAddons": { "$ref": "#/components/schemas/OvernightAddons" }
@@ -1142,6 +2183,7 @@
           "depositReminderSentAt": { "$ref": "#/components/schemas/NullableInstant" },
           "remainingPaidAt": { "$ref": "#/components/schemas/NullableInstant" },
           "channel": { "description": "LSB-5: booking-session channel (web | admin | chat); null for legacy bookings.", "$ref": "#/components/schemas/NullableString" },
+          "partner": { "$ref": "#/components/schemas/PartnerChip" },
           "voucherCode": { "description": "LSB-5: stamp voucher redeemed on this booking.", "$ref": "#/components/schemas/NullableString" },
           "modNo": { "type": "integer", "description": "Legacy alias of version." },
           "version": { "type": "integer" }
@@ -1259,6 +2301,7 @@
           "isDeposit": { "type": "boolean" },
           "depositStatus": { "enum": ["none", "deposit_paid", "fully_paid"] },
           "channel": { "$ref": "#/components/schemas/NullableString" },
+          "partner": { "$ref": "#/components/schemas/PartnerChip" },
           "status": { "enum": ["pending", "confirmed"] },
           "loyaltySyncStatus": { "$ref": "#/components/schemas/LoyaltySyncStatus" },
           "loyaltyTier": { "$ref": "#/components/schemas/NullableString" },
@@ -1298,7 +2341,7 @@
           "checkouts": { "type": "array", "items": { "$ref": "#/components/schemas/RosterItem" } }
         }
       },
-      "SessionChannel": { "type": ["string", "null"], "enum": ["web", "admin", "chat", null] },
+      "SessionChannel": { "type": ["string", "null"], "enum": ["web", "admin", "chat", "partner", null], "description": "partner = sold by a sales partner (PTN-3, see partner)" },
       "OvernightAddonOption": {
         "type": "object",
         "additionalProperties": false,
@@ -1725,6 +2768,7 @@
       "post": {
         "operationId": "searchAvailability",
         "x-callers": ["admin-bff", "agent-core", "landing-bff"],
+        "x-roles": ["manager", "receptionist", "partner"],
         "summary": "Every active room (optionally of one class) with availability, human-readable reasons and base price for a stay.",
         "requestBody": {
           "required": true,
@@ -1758,10 +2802,857 @@
         }
       }
     },
+    "/internal/v1/booking-requests": {
+      "get": {
+        "operationId": "listBookingRequests",
+        "x-callers": [
+          "admin-bff",
+          "agent-core"
+        ],
+        "x-roles": [
+          "manager",
+          "receptionist",
+          "partner"
+        ],
+        "summary": "PTN-3: partner requests, newest first (keyset `before`, LIMIT ≤ 30). A partner sees only its own. `updatedAfter` (+afterId) = every change after a cursor, oldest first (agent-core Telegram reconciler). Open requests past their deadline are listed as expired. ETag/304.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "all",
+                "open",
+                "closed",
+                "pending",
+                "reviewing",
+                "approved",
+                "rejected",
+                "cancelled",
+                "expired"
+              ]
+            }
+          },
+          {
+            "name": "partnerId",
+            "in": "query",
+            "description": "staff only",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}$"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "updatedAfter",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Instant"
+            }
+          },
+          {
+            "name": "afterId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestList"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createBookingRequest",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "partner"
+        ],
+        "x-idempotency": "required",
+        "summary": "PTN-3: a partner sends \"Yêu cầu đặt phòng\" — list price only, + system service fee (in the guest total) and the partner's commission, per segment then summed. Rooms re-checked live (409 ROOM_UNAVAILABLE with segments). expectedGuestTotal ≠ current → 409 PRICE_CHANGED (new amounts in details). Same open request twice → 409 DUPLICATE_REQUEST; > maxRequestsPerHour → 429 RATE_LIMITED. Deadline = min(check-in, now + requestTtlHours).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "checkinAt",
+                  "checkoutAt",
+                  "guest"
+                ],
+                "properties": {
+                  "roomId": {
+                    "type": "string",
+                    "description": "one room (omit with segments)"
+                  },
+                  "bookingType": {
+                    "enum": [
+                      "hourly",
+                      "overnight",
+                      "dayuse"
+                    ],
+                    "description": "custom is refused (422 BOOKING_TYPE_NOT_ALLOWED); dayuse with segments"
+                  },
+                  "propertyId": {
+                    "type": "string",
+                    "description": "required with segments"
+                  },
+                  "checkinAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "checkoutAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "numGuests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "earlyCheckinHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "lateCheckoutHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "description": "split stay (SPL-1 plan): contiguous, day-time moves, one property",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "roomId",
+                        "checkinAt",
+                        "checkoutAt"
+                      ],
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "checkinAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        },
+                        "checkoutAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        }
+                      }
+                    }
+                  },
+                  "guest": {
+                    "type": "object",
+                    "required": [
+                      "name"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "instagram": {
+                        "type": "string"
+                      },
+                      "facebook": {
+                        "type": "string"
+                      },
+                      "zalo": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "phone or one social account required (422 GUEST_CONTACT_REQUIRED)"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "expectedGuestTotal": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created (200 on replay)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/booking-requests/{requestId}": {
+      "get": {
+        "operationId": "getBookingRequest",
+        "x-callers": [
+          "admin-bff",
+          "agent-core"
+        ],
+        "x-roles": [
+          "manager",
+          "receptionist",
+          "partner"
+        ],
+        "summary": "PTN-3: one request (a partner: own only, else 404) + the bookings it created with their live status and commission state; staff on an open request also get live per-segment availability.",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateBookingRequest",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "x-idempotency": "required",
+        "summary": "PTN-3: the owner edits the draft (guest, note, guests, rooms / times, one room ↔ split stay). Re-validated and re-priced like a submission at the request's program rates; status → reviewing; deadline never shortened. Availability conflicts are returned as warnings (availability), not refused.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer"
+                  },
+                  "roomId": {
+                    "type": "string",
+                    "description": "one room (omit with segments)"
+                  },
+                  "bookingType": {
+                    "enum": [
+                      "hourly",
+                      "overnight",
+                      "dayuse"
+                    ],
+                    "description": "custom is refused (422 BOOKING_TYPE_NOT_ALLOWED); dayuse with segments"
+                  },
+                  "propertyId": {
+                    "type": "string",
+                    "description": "required with segments"
+                  },
+                  "checkinAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "checkoutAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "numGuests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "earlyCheckinHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "lateCheckoutHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "description": "split stay (SPL-1 plan): contiguous, day-time moves, one property",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "roomId",
+                        "checkinAt",
+                        "checkoutAt"
+                      ],
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "checkinAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        },
+                        "checkoutAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        }
+                      }
+                    }
+                  },
+                  "guest": {
+                    "type": "object",
+                    "required": [
+                      "name"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "instagram": {
+                        "type": "string"
+                      },
+                      "facebook": {
+                        "type": "string"
+                      },
+                      "zalo": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "phone or one social account required (422 GUEST_CONTACT_REQUIRED)"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/booking-requests/{requestId}/review": {
+      "post": {
+        "operationId": "reviewBookingRequest",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "x-idempotency": "required",
+        "summary": "PTN-3: pending → reviewing (the owner opened it — the partner sees \"Chủ nhà đang xử lý\").",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/booking-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "approveBookingRequest",
+        "x-callers": [
+          "admin-bff",
+          "agent-core"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "x-idempotency": "required",
+        "summary": "PTN-3: create 1..N bookings (one per segment) in ONE batch: channel 'partner', list price locked at submit / last edit, a 'Phí dịch vụ hệ thống' incidental line dated at check-in, attribution (partner + fee + commission snapshot), one loyalty accrual per stay (first segment), request → approved. All or nothing: a taken slot → 409 AVAILABILITY_CHANGED (details.segments), the request stays open. agent-core = Telegram button with the approving manager as actor (decidedVia telegram).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "enum": [
+                      "confirmed",
+                      "pending"
+                    ],
+                    "description": "default confirmed"
+                  },
+                  "closingNote": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved (bookings in request.bookings)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/booking-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "rejectBookingRequest",
+        "x-callers": [
+          "admin-bff",
+          "agent-core"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "x-idempotency": "required",
+        "summary": "PTN-3: reject with a reason code (other requires reason ≤ 300); the partner sees the reason.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion",
+                  "reasonCode"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer"
+                  },
+                  "reasonCode": {
+                    "enum": [
+                      "no_room",
+                      "price_time",
+                      "guest_unconfirmed",
+                      "other"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/booking-requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "cancelBookingRequest",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "partner"
+        ],
+        "x-idempotency": "required",
+        "summary": "PTN-3: the partner withdraws its own open request.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedVersion"
+                ],
+                "properties": {
+                  "expectedVersion": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingRequestEnvelope"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/reports/partner-commissions": {
+      "get": {
+        "operationId": "partnerCommissions",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager"
+        ],
+        "x-required-role": "manager",
+        "summary": "PTN-3: partner × check-in month — bookings, list price, service fee, guest total, commission provisional / earned (confirmed + checked out) / void (cancelled, no-show). Money = snapshot at approval.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$"
+            }
+          },
+          {
+            "name": "partnerId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,12}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerCommissionReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/availability/split-stay": {
+      "post": {
+        "operationId": "splitStay",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "x-roles": [
+          "manager",
+          "receptionist",
+          "partner"
+        ],
+        "summary": "SPL-1: room-move plans for a day-use stay of 2–30 nights inside ONE property when no single room is free throughout. Without segments → up to 3 ranked plans (same class first, fewest moves, moves 09:00–18:00 +07:00 near 12:00). With segments → validate + price that plan. Seamless price: every night at its own room's list price; early hours on the first segment only, late hours on the last, no fee for a move.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "propertyId",
+                  "checkinAt",
+                  "checkoutAt"
+                ],
+                "properties": {
+                  "propertyId": {
+                    "type": "string"
+                  },
+                  "bookingType": {
+                    "const": "dayuse"
+                  },
+                  "checkinAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "checkoutAt": {
+                    "$ref": "#/components/schemas/Instant"
+                  },
+                  "numGuests": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "earlyCheckinHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "lateCheckoutHours": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "roomClass": {
+                    "$ref": "#/components/schemas/RoomClass"
+                  },
+                  "maxMoves": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3,
+                    "description": "default 2"
+                  },
+                  "segments": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "roomId",
+                        "checkinAt",
+                        "checkoutAt"
+                      ],
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "checkinAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        },
+                        "checkoutAt": {
+                          "$ref": "#/components/schemas/Instant"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Plans (mode=plan) or the validated plan (mode=validate)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitStayResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/internal/v1/quotes": {
       "post": {
         "operationId": "quote",
         "x-callers": ["admin-bff", "agent-core", "landing-bff"],
+        "x-roles": ["manager", "receptionist", "partner"],
         "summary": "Server-side quote for one room: base + promotion + ADVISORY loyalty preview (CDP loyalty-context). Degrades to available=false when CDP is down.",
         "requestBody": {
           "required": true,
@@ -1968,6 +3859,8 @@
           { "name": "bookingType", "in": "query", "schema": { "type": "string" } },
           { "name": "loyaltySyncStatus", "in": "query", "schema": { "type": "string" } },
           { "name": "createdBy", "in": "query", "schema": { "type": "string" } },
+          { "name": "channel", "in": "query", "description": "PTN-3 sales source: direct = not sold by a partner (legacy NULL included)", "schema": { "enum": ["all", "direct", "partner", "web", "admin", "chat"] } },
+          { "name": "partnerId", "in": "query", "description": "PTN-3: bookings sold by one partner", "schema": { "type": "string", "pattern": "^(\\d{1,12}|all)$" } },
           { "name": "date", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } },
           { "name": "createdFrom", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } },
           { "name": "createdTo", "in": "query", "schema": { "$ref": "#/components/schemas/BusinessDate" } },

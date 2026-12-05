@@ -7,6 +7,8 @@
  */
 import type { ChargeLine } from "./charges";
 import type {
+  PartnerAttribution,
+  PartnerChip,
   Booking,
   BookingRulesConfig,
   BookingStatus,
@@ -74,8 +76,10 @@ export interface CoreBlock {
 }
 
 export interface CoreGanttBooking {
-  /** LSB-5: booking-session channel (web | admin | chat); null for legacy bookings */
+  /** LSB-5: booking-session channel (web | admin | chat); PTN-3: partner; null for legacy bookings */
   channel?: string | null;
+  /** PTN-3 (Booking Core GanttBooking.partner) */
+  partner?: PartnerChip | null;
   voucherCode?: string | null;
   id: string;
   roomId: string;
@@ -407,6 +411,7 @@ export function toGanttBooking(b: CoreGanttBooking): GanttBookingItem & {
     depositReminderSentAt: nz(b.depositReminderSentAt),
     remainingPaidAt: nz(b.remainingPaidAt),
     channel: b.channel ?? null,
+    partner: b.partner ?? null,
     voucherCode: b.voucherCode ?? null,
     modNo: b.modNo,
     version: b.version,
@@ -465,8 +470,8 @@ export function toGanttRoom(r: CoreGantt["rooms"][number], includeDetail: boolea
     bookings: r.bookings.map((b) => {
       const item = toGanttBooking(b);
       if (includeDetail) return item;
-      const { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel } = item;
-      return { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel } as GanttBookingItem;
+      const { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner } = item;
+      return { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner } as GanttBookingItem;
     }),
     blocks: r.blocks.map(toGanttBlock),
     holds: (r.holds ?? []).map(({ id, bookingType, checkinAt, checkoutAt, status, expiresAt, payableAmount, channel, sessionId, guestNameMasked }) => ({ id, bookingType, checkinAt, checkoutAt, status, expiresAt, payableAmount, channel, sessionId, guestNameMasked })),
@@ -569,6 +574,10 @@ export interface CoreStaffRef {
 
 export interface CoreBookingDto {
   id: string;
+  /** booking channel (web | admin | chat | partner) */
+  channel?: string | null;
+  /** PTN-3: attribution snapshot (null = direct) */
+  partner?: PartnerAttribution | null;
   propertyId: string;
   roomId: string;
   roomName: string | null;
@@ -693,6 +702,8 @@ export function toLegacyBookingRow(d: CoreBookingDto): Booking {
   const { guest: g, pricing: p, financial: f, lifecycle: l, control: c } = d;
   return {
     id: d.id,
+    channel: d.channel ?? null,
+    partner: d.partner ?? null,
     property_id: d.propertyId,
     room_id: d.roomId,
     room_name: u(d.roomName),
@@ -832,6 +843,8 @@ export interface CoreRosterItem {
   isDeposit?: boolean;
   depositStatus?: "none" | "deposit_paid" | "fully_paid";
   channel?: string | null;
+  /** PTN-3 (Booking Core RosterItem.partner) */
+  partner?: PartnerChip | null;
   status: BookingStatus;
   loyaltySyncStatus: "not_applicable" | "pending" | "synced";
   loyaltyTier: string | null;
@@ -912,6 +925,7 @@ export function toDailyRosterItem(item: CoreRosterItem): DailyRosterItem {
     isDeposit: item.isDeposit ?? false,
     depositStatus: item.depositStatus ?? "none",
     channel: item.channel ?? null,
+    partner: item.partner ?? null,
     status: item.status,
     closingNote: u(item.closingNote),
     note: u(item.note),
