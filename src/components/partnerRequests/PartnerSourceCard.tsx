@@ -24,7 +24,7 @@ export const PartnerSourceCard: React.FC<{ partner?: PartnerChip | PartnerAttrib
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider">Nguồn bán</span>
         {requestId && canOpenRequest && (
-          <Link href={`/bookings?tab=partner&request=${encodeURIComponent(requestId)}`} className="text-[11px] font-bold text-indigo-700 hover:underline">
+          <Link href={`/partner-requests?request=${encodeURIComponent(requestId)}`} className="text-[11px] font-bold text-indigo-700 hover:underline">
             Xem yêu cầu →
           </Link>
         )}

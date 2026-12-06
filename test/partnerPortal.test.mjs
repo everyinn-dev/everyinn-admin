@@ -242,3 +242,13 @@ test("request helpers: bps label, buckets, owner edits vs the partner's original
   assert.match(edits[2], /1\.302\.000đ → 1\.400\.000đ/);
   assert.deepEqual(editsSummary({ ...base, edited: false }), []);
 });
+
+test("bell + popup open /partner-requests: partner requests only, no bookings list", () => {
+  const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
+  assert.match(src("components/layout/Topbar.tsx"), /href="\/partner-requests"/);
+  assert.match(src("components/partnerRequests/PartnerRequestsModal.tsx"), /router\.push\(`\/partner-requests\?request=/);
+  assert.match(src("components/partnerRequests/PartnerRequestsModal.tsx"), /pathname === "\/partner-requests"/);
+  const page = src("app/partner-requests/PartnerRequestsPage.tsx");
+  assert.match(page, /PartnerRequestsTab/);
+  assert.doesNotMatch(page, /BookingsListClient/);
+});

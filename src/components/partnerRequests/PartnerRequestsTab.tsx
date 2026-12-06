@@ -1,6 +1,6 @@
 "use client";
 /**
- * PTN-5 tab "Yêu cầu từ partner" on /bookings: cards filtered by Đang mở / Đã tạo đơn / Đã đóng / Tất cả,
+ * PTN-5 partner requests list (the /partner-requests page and the /bookings tab): cards filtered by Đang mở / Đã tạo đơn / Đã đóng / Tất cả,
  * keyset "Xem thêm", and the review drawer (`?tab=partner&request=<id>` opens it directly).
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";

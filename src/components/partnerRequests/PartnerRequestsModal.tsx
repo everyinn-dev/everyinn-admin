@@ -2,7 +2,7 @@
 /**
  * PTN-5 manager popup "Có yêu cầu đặt phòng từ partner": shows when an open request id has not been seen yet, or
  * when the 15′ / 1h snooze ends with requests still open (rules in src/lib/partnerRequestAlert.ts). Shares the
- * screen with DepositReminderModal through the modal slot — the two never stack. Silent on the partner tab itself.
+ * screen with DepositReminderModal through the modal slot — the two never stack. Silent on /partner-requests and the /bookings partner tab.
  * Uses useSearchParams: mount it inside a <Suspense>.
  */
 import React, { useEffect, useMemo, useState } from "react";
@@ -55,7 +55,7 @@ export const PartnerRequestsModal: React.FC = () => {
 
   const open = useMemo(() => feed?.requests.filter((r) => r.isOpen) ?? [], [feed]);
   const openIds = useMemo(() => open.map((r) => r.id), [open]);
-  const onPartnerTab = pathname === "/bookings" && searchParams?.get("tab") === "partner";
+  const onPartnerTab = pathname === "/partner-requests" || (pathname === "/bookings" && searchParams?.get("tab") === "partner");
 
   const wanted = useMemo(() => {
     if (!enabled || onPartnerTab || openIds.length === 0) return false;
@@ -76,7 +76,7 @@ export const PartnerRequestsModal: React.FC = () => {
 
   const view = (id: string) => {
     close(15); // still open after a look → remind again in 15′
-    router.push(`/bookings?tab=partner&request=${encodeURIComponent(id)}`);
+    router.push(`/partner-requests?request=${encodeURIComponent(id)}`);
   };
 
   const unseen = new Set(openIds.filter((id) => !readStore().seen.includes(id)));
