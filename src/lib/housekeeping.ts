@@ -93,6 +93,16 @@ export interface HousekeeperAccount {
   isActive: boolean;
 }
 
+export const emptyMonthTotals = (): MonthTotals => ({
+  cleanings: { counted: 0, planned: 0, void: 0 },
+  cleaningMinutes: 0,
+  extraMinutes: 0,
+  totalMinutes: 0,
+  amount: 0,
+  plannedMinutes: 0,
+  plannedAmount: 0,
+});
+
 export const CLEANING_STATE_LABEL: Record<CleaningState, string> = { planned: "Dự kiến", counted: "Đã tính", void: "Không tính" };
 /** light theme: amber waiting, emerald ok, slate void */
 export const CLEANING_STATE_TONE: Record<CleaningState, string> = {

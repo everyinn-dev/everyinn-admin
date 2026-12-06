@@ -16,6 +16,7 @@ import { LedgerSection, type LedgerIntent } from "@/components/bookings/ledger/L
 import { useAdminStaff } from "@/components/layout/AdminShell";
 import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
 import { PartnerSourceCard } from "@/components/partnerRequests/PartnerSourceCard";
+import { HousekeeperAssignCard } from "@/components/housekeeping/HousekeeperAssignCard";
 import { can } from "@/lib/rbac";
 import { balanceOf } from "@/lib/ledger";
 import { bookingRowToItem, canCloseBooking, isClosedBooking, isVersionConflict, netReceivedOf, type BffError } from "@/lib/bookingClosure";
@@ -394,6 +395,24 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
                 canCommission={can(staffRole, "partner_commission.view")}
                 canOpenRequest={can(staffRole, "partner_requests.view")}
               />
+
+              {/* HK-1 Người dọn: staff see the hourly housekeeper; managers assign one */}
+              {can(staffRole, "housekeeping.view") && (
+                <HousekeeperAssignCard
+                  bookingId={currentBooking.id}
+                  status={currentBooking.status}
+                  housekeeper={currentBooking.housekeeper}
+                  housekeepingVersion={currentBooking.housekeepingVersion}
+                  canManage={can(staffRole, "housekeeping.manage")}
+                  onRefetch={refetchBooking}
+                  onAssigned={({ housekeeper, housekeepingVersion }) => {
+                    const updated: GanttBookingItem = { ...currentBooking, housekeeper, housekeepingVersion };
+                    setCurrentBooking(updated);
+                    onBookingUpdated?.(updated);
+                    notifyDataChanged("BOOKINGS_CHANGED");
+                  }}
+                />
+              )}
 
               {/* Guest Information Card */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 shadow-xs">

@@ -48,6 +48,13 @@ const CHANNEL_LABEL: Record<string, string> = {
   partner: "Partner",
 };
 
+/** HK-1: booking id → assigned housekeeper name, from the day's checkouts. */
+function cleanerMapOf(items: readonly DailyRosterItem[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const it of items) if (it.housekeeper) out.set(it.id, it.housekeeper.name ?? `#${it.housekeeper.id}`);
+  return out;
+}
+
 /** PTN-3: "Partner Đối Tác A · chặng 1/2" — the roster names who sold the stay. */
 function partnerLabel(p: { name: string | null; partnerId: number; segmentIndex: number; segmentCount: number } | null | undefined): string | null {
   if (!p) return null;
@@ -177,6 +184,8 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
 
   const checkins = useMemo(() => data?.checkins ?? [], [data]);
   const housekeepingTasks = useMemo(() => data?.housekeepingTasks ?? [], [data]);
+  // HK-1: who cleans each checkout (the turnover tasks carry the booking id as refId)
+  const cleanerByBooking = useMemo(() => cleanerMapOf(data?.checkouts ?? []), [data]);
   const blocks = useMemo(() => data?.blocks ?? [], [data]);
 
   const queryNorm = searchQuery.trim().toLowerCase();
@@ -383,7 +392,10 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
         const nextStr = t.nextCheckin
           ? `${t.urgent ? "GẤP - " : ""}Khách sau ${formatTimeShort(t.nextCheckin.checkinAt)} (${t.nextCheckin.numGuests} khách, còn ${t.nextCheckin.gapMinutes}p)`
           : "Trống sau đó";
-        lines.push(`   ${idx + 1}. [${formatTimeShort(t.turnoverStartAt)}–${formatTimeShort(t.turnoverEndAt)}] ${t.roomName} (${kindLabel}) — ${hkLabel} | ${nextStr}`);
+        const cleaner = t.kind === "booking_checkout" ? cleanerByBooking.get(t.refId) : undefined;
+        lines.push(
+          `   ${idx + 1}. [${formatTimeShort(t.turnoverStartAt)}–${formatTimeShort(t.turnoverEndAt)}] ${t.roomName} (${kindLabel}) — ${hkLabel}${cleaner ? ` | Người dọn: ${cleaner}` : ""} | ${nextStr}`,
+        );
         if (t.nextCheckin?.note || t.nextCheckin?.closingNote) {
           lines.push(`      Chuẩn bị khách sau: ${[t.nextCheckin.note, t.nextCheckin.closingNote].filter(Boolean).join(" · ")}`);
         }
@@ -820,6 +832,7 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
                           key={`${task.refId}-${task.checkoutAt}`}
                           index={idx + 1}
                           task={task}
+                          cleaner={task.kind === "booking_checkout" ? cleanerByBooking.get(task.refId) ?? null : null}
                           isBusy={busyActionId === `hk:${task.refId}`}
                           onSetStatus={(st) => handleSetHkStatus(task, st)}
                         />
@@ -923,6 +936,11 @@ const CheckinRow: React.FC<{
                 {CHANNEL_LABEL[item.channel]}
               </span>
             )
+          )}
+          {item.housekeeper && (
+            <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Người dọn sau khi khách trả phòng">
+              🧹 {item.housekeeper.name ?? `#${item.housekeeper.id}`}
+            </span>
           )}
           {isPending && (
             <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
@@ -1043,9 +1061,11 @@ const CheckinRow: React.FC<{
 const HousekeepingRow: React.FC<{
   index: number;
   task: DailyRosterHousekeepingTask;
+  /** HK-1 assigned hourly housekeeper (name), if any */
+  cleaner: string | null;
   isBusy: boolean;
   onSetStatus: (status: HousekeepingStatus) => void;
-}> = ({ index, task, isBusy, onSetStatus }) => {
+}> = ({ index, task, cleaner, isBusy, onSetStatus }) => {
   const status = task.hkStatus ?? "pending";
   const kindLabel =
     task.kind === "owner_stay"
@@ -1066,6 +1086,11 @@ const HousekeepingRow: React.FC<{
           <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
             {kindLabel}
           </span>
+          {cleaner && (
+            <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Người dọn (housekeeping theo giờ)">
+              🧹 {cleaner}
+            </span>
+          )}
           {task.lateCheckoutHours > 0 && (
             <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">
               +{task.lateCheckoutHours}h trễ
