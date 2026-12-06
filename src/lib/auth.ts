@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { Staff } from "@/types";
 import { signStaffJwt, verifyStaffJwt, JWT_EXPIRATION_SECONDS } from "./jwt";
 import { can, isRole, isStaffRole, type Permission, type Role } from "./rbac";
-import { isPartnerPortalEnabled } from "./features";
+import { isHousekeepingEnabled, isPartnerPortalEnabled } from "./features";
 
 export const SESSION_COOKIE_NAME = "everyinn_admin_session";
 // 1 Day expiration standard
@@ -169,6 +169,7 @@ export async function requirePermission(permission: Permission, opts: { db?: D1D
   const principal = await getCurrentPrincipal(opts.db);
   if (!principal) return deny(401, "Unauthorized", "UNAUTHENTICATED");
   if (permission === "partner.portal" && !(await isPartnerPortalEnabled())) return deny(404, "Cổng đối tác chưa được mở.", "PARTNER_PORTAL_DISABLED");
+  if (permission.startsWith("housekeeping.") && !(await isHousekeepingEnabled())) return deny(404, "Chức năng housekeeping chưa được mở.", "HOUSEKEEPING_DISABLED");
   let current = principal;
   if (opts.fresh && opts.db) {
     const row = await opts.db

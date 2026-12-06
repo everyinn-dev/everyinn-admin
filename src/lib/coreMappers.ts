@@ -9,6 +9,7 @@ import type { ChargeLine } from "./charges";
 import type {
   PartnerAttribution,
   PartnerChip,
+  HousekeeperChip,
   Booking,
   BookingRulesConfig,
   BookingStatus,
@@ -80,6 +81,8 @@ export interface CoreGanttBooking {
   channel?: string | null;
   /** PTN-3 (Booking Core GanttBooking.partner) */
   partner?: PartnerChip | null;
+  /** HK-1 (Booking Core GanttBooking.housekeeper) */
+  housekeeper?: HousekeeperChip | null;
   voucherCode?: string | null;
   id: string;
   roomId: string;
@@ -412,6 +415,7 @@ export function toGanttBooking(b: CoreGanttBooking): GanttBookingItem & {
     remainingPaidAt: nz(b.remainingPaidAt),
     channel: b.channel ?? null,
     partner: b.partner ?? null,
+    housekeeper: b.housekeeper ?? null,
     voucherCode: b.voucherCode ?? null,
     modNo: b.modNo,
     version: b.version,
@@ -470,8 +474,8 @@ export function toGanttRoom(r: CoreGantt["rooms"][number], includeDetail: boolea
     bookings: r.bookings.map((b) => {
       const item = toGanttBooking(b);
       if (includeDetail) return item;
-      const { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner } = item;
-      return { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner } as GanttBookingItem;
+      const { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner, housekeeper } = item;
+      return { id, roomId, guestName, phone, instagram, facebook, zalo, closingNote, bookingType, checkinAt, checkoutAt, totalPrice, status, note, version, occupiedUntil, loyaltySyncStatus, ratePlanCode, channel, partner, housekeeper } as GanttBookingItem;
     }),
     blocks: r.blocks.map(toGanttBlock),
     holds: (r.holds ?? []).map(({ id, bookingType, checkinAt, checkoutAt, status, expiresAt, payableAmount, channel, sessionId, guestNameMasked }) => ({ id, bookingType, checkinAt, checkoutAt, status, expiresAt, payableAmount, channel, sessionId, guestNameMasked })),
@@ -578,6 +582,9 @@ export interface CoreBookingDto {
   channel?: string | null;
   /** PTN-3: attribution snapshot (null = direct) */
   partner?: PartnerAttribution | null;
+  /** HK-1 */
+  housekeeper?: HousekeeperChip | null;
+  housekeepingVersion?: number;
   propertyId: string;
   roomId: string;
   roomName: string | null;
@@ -704,6 +711,8 @@ export function toLegacyBookingRow(d: CoreBookingDto): Booking {
     id: d.id,
     channel: d.channel ?? null,
     partner: d.partner ?? null,
+    housekeeper: d.housekeeper ?? null,
+    housekeepingVersion: d.housekeepingVersion ?? 0,
     property_id: d.propertyId,
     room_id: d.roomId,
     room_name: u(d.roomName),
@@ -845,6 +854,8 @@ export interface CoreRosterItem {
   channel?: string | null;
   /** PTN-3 (Booking Core RosterItem.partner) */
   partner?: PartnerChip | null;
+  /** HK-1 */
+  housekeeper?: HousekeeperChip | null;
   status: BookingStatus;
   loyaltySyncStatus: "not_applicable" | "pending" | "synced";
   loyaltyTier: string | null;
@@ -926,6 +937,7 @@ export function toDailyRosterItem(item: CoreRosterItem): DailyRosterItem {
     depositStatus: item.depositStatus ?? "none",
     channel: item.channel ?? null,
     partner: item.partner ?? null,
+    housekeeper: item.housekeeper ?? null,
     status: item.status,
     closingNote: u(item.closingNote),
     note: u(item.note),

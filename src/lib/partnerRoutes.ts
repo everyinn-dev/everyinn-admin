@@ -7,15 +7,15 @@ import { requirePermission } from "@/lib/auth";
 import { bookingCore, coreErrorResponse, type CoreResponse } from "@/lib/cores";
 import { getDb } from "@/lib/db";
 import { BffInputError, REQUEST_ID_RE } from "@/lib/partnerBff";
-import type { Permission } from "@/lib/rbac";
+import { PORTAL_PERMISSIONS, type Permission } from "@/lib/rbac";
 import type { Staff } from "@/types";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
-/** Partner routes re-read the account (fresh) so a locked partner is out at once; staff routes trust the JWT. */
+/** Portal routes (partner, housekeeper) re-read the account (fresh) so a locked account is out at once; staff routes trust the JWT. */
 export async function guarded(permission: Permission, run: (principal: Staff) => Promise<Response>): Promise<Response> {
   try {
-    const fresh = permission === "partner.portal";
+    const fresh = PORTAL_PERMISSIONS.includes(permission);
     const gate = await requirePermission(permission, fresh ? { db: await getDb(), fresh } : {});
     if (!gate.ok) return gate.response;
     return await run(gate.principal);

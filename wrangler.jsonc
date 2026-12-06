@@ -47,7 +47,9 @@
 		// D-12 go-live (owner 2026-11-30): "true" on prod. Revert = "false" + Core ops/rp/room_pricing_off.sql.
 		"ROOM_PRICING_ENABLED": "true",
 		// PTN-2: partner accounts may log in and use /partner. Prod stays "false" until the owner opens it.
-		"PARTNER_PORTAL_ENABLED": "false"
+		"PARTNER_PORTAL_ENABLED": "false",
+		// HK-1: hourly housekeeping (owner screen in Finance + housekeeper logins). Prod stays "false" until the owner opens it.
+		"HOUSEKEEPING_ENABLED": "false"
 	},
 	// Production Service Bindings to the Cores (Phase 1.5, P-3 / S6).
 	"services": [
@@ -68,7 +70,8 @@
 				"LANDING_BASE_URL": "https://saigonliving-dev.hi-everyinn.workers.dev",
 				"AI_NAV_ENABLED": "true",
 				"ROOM_PRICING_ENABLED": "true",
-				"PARTNER_PORTAL_ENABLED": "true"
+				"PARTNER_PORTAL_ENABLED": "true",
+				"HOUSEKEEPING_ENABLED": "true"
 			},
 			"assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
 			// Staff-only DB (auth + Admin audit). No booking/member data here.

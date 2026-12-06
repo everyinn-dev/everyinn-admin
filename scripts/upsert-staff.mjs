@@ -25,7 +25,8 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // PTN-1: "partner" = sales partner account (logs into /partner only; dev admin-db needs migration 0002)
-const VALID_ROLES = new Set(["receptionist", "manager", "partner"]);
+// HK-1: "housekeeping" = hourly housekeeper (logs into /housekeeping only; dev admin-db needs migration 0003)
+const VALID_ROLES = new Set(["receptionist", "manager", "partner", "housekeeping"]);
 
 export function quoteSql(value) {
   const s = String(value ?? "");

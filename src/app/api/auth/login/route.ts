@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { createSession, SESSION_COOKIE_NAME, SESSION_DURATION_DAYS, verifyPassword } from "@/lib/auth";
 import { logEvent } from "@/lib/audit";
-import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
+import { isAiNavEnabled, isHousekeepingEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
 import { homePathFor, isRole, type Role } from "@/lib/rbac";
 
 export async function POST(req: NextRequest) {
@@ -54,6 +54,9 @@ export async function POST(req: NextRequest) {
     const role: Role = staffUser.role;
     if (role === "partner" && !(await isPartnerPortalEnabled())) {
       return NextResponse.json({ error: "Cổng đối tác chưa được mở. Vui lòng liên hệ Every Inn." }, { status: 403 });
+    }
+    if (role === "housekeeping" && !(await isHousekeepingEnabled())) {
+      return NextResponse.json({ error: "Tài khoản housekeeping chưa được mở. Vui lòng liên hệ quản lý." }, { status: 403 });
     }
 
     const sessionToken = await createSession(db, {

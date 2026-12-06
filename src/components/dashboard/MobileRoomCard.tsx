@@ -111,6 +111,11 @@ export const MobileRoomCard: React.FC<MobileRoomCardProps> = ({
                   {booking.guestName}
                 </span>
                 <PartnerBadge partner={booking.partner} size="xs" className="shrink-0 max-w-[110px]" />
+                {booking.housekeeper && (
+                  <span className="shrink-0 max-w-[110px] truncate px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-[10px] font-bold text-emerald-700" title="Người dọn">
+                    🧹 {booking.housekeeper.name ?? `#${booking.housekeeper.id}`}
+                  </span>
+                )}
               </div>
               <div className="text-right shrink-0">
                 <div className="font-mono text-slate-700 text-[11px] font-medium">

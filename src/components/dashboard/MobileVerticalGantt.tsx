@@ -719,6 +719,11 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
                                 🤝
                               </span>
                             )}
+                            {booking.housekeeper && (
+                              <span className="shrink-0 text-[8px] leading-none" title={`Người dọn: ${booking.housekeeper.name ?? `#${booking.housekeeper.id}`}`}>
+                                🧹
+                              </span>
+                            )}
                             <span className="font-bold text-[9px] truncate leading-tight text-white drop-shadow-xs">
                               {booking.guestName}
                             </span>

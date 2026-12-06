@@ -10,6 +10,7 @@ import { BASIS_OPTIONS, cellAt, columnAt, summarize } from "@/lib/financeView";
 import type { RevenueBasis, RevenueCell, RevenueMatrix } from "@/types/finance";
 import { classMeta } from "@/lib/roomClasses";
 import { PartnerCommissionBlock } from "@/components/finance/PartnerCommissionBlock";
+import { HousekeepingEntryButton } from "@/components/housekeeping/finance/HousekeepingEntryButton";
 
 const MAX_MONTHS = 24;
 const DEFAULT_MONTHS_BACK = 3;
@@ -169,13 +170,17 @@ export default function FinancePage() {
   return (
     <AdminShell>
       <div className="p-4 lg:p-6 space-y-4 max-w-full">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Báo cáo doanh thu theo phòng</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Doanh thu = <b>tiền phòng</b> của đơn đã xác nhận (sau ưu đãi & loyalty) + <b>phụ phí lúc ở</b> tính vào ngày ghi nhận +{" "}
-            <b>tiền giữ lại</b> từ đơn huỷ / no-show tính vào ngày huỷ. Tháng đã qua ngày 05 của tháng sau được <b>khoá sổ</b> 🔒; thay đổi
-            sau đó ghi vào dòng “Điều chỉnh kỳ đã khoá” của tháng đang mở. “Còn phải thu” chỉ để đối soát, không phải doanh thu.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-bold text-slate-900">Báo cáo doanh thu theo phòng</h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Doanh thu = <b>tiền phòng</b> của đơn đã xác nhận (sau ưu đãi & loyalty) + <b>phụ phí lúc ở</b> tính vào ngày ghi nhận +{" "}
+              <b>tiền giữ lại</b> từ đơn huỷ / no-show tính vào ngày huỷ. Tháng đã qua ngày 05 của tháng sau được <b>khoá sổ</b> 🔒; thay đổi
+              sau đó ghi vào dòng “Điều chỉnh kỳ đã khoá” của tháng đang mở. “Còn phải thu” chỉ để đối soát, không phải doanh thu.
+            </p>
+          </div>
+          {/* HK-1 owner screen (managers, flag on) */}
+          <HousekeepingEntryButton />
         </div>
 
         {/* Filters */}

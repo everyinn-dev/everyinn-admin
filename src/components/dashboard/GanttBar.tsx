@@ -96,6 +96,11 @@ export const GanttBar: React.FC<GanttBarProps> = ({
               🤝{widthPx >= 110 && booking.partner.segmentCount > 1 ? ` ${booking.partner.segmentIndex + 1}/${booking.partner.segmentCount}` : ""}
             </span>
           )}
+          {booking.housekeeper && (
+            <span className="shrink-0 text-[9px] px-1 rounded font-bold bg-white/90 text-emerald-800 shadow-xs" title={`Người dọn: ${booking.housekeeper.name ?? `#${booking.housekeeper.id}`}`}>
+              🧹
+            </span>
+          )}
           <span className="font-bold truncate text-[11px] leading-tight text-white drop-shadow-xs">{booking.guestName}</span>
           {widthPx >= 140 && (
             <span className="text-[10px] text-white/95 font-mono shrink-0 pl-1">
@@ -119,6 +124,12 @@ export const GanttBar: React.FC<GanttBarProps> = ({
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 shrink-0">Nguồn bán:</span>
                 <span className="font-bold text-indigo-700 text-right truncate">🤝 {partnerLine(booking.partner)}</span>
+              </div>
+            )}
+            {booking.housekeeper && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-500 shrink-0">Người dọn:</span>
+                <span className="font-bold text-emerald-700 text-right truncate">🧹 {booking.housekeeper.name ?? `#${booking.housekeeper.id}`}</span>
               </div>
             )}
             <div className="flex justify-between">
