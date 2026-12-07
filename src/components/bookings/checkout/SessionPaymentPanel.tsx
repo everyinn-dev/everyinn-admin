@@ -82,21 +82,42 @@ async function svgTextToPngBlob(svgText: string): Promise<Blob | null> {
   return null;
 }
 
-async function downloadQrImage(url: string, filename: string): Promise<boolean> {
+/** Fetch the img.vietqr.io QR (CORS-enabled .svg) and render it to a PNG blob; null when not possible. */
+async function prepareQrPng(url: string): Promise<Blob | null> {
   try {
     const fetchUrl = url.includes("img.vietqr.io/") ? url.replace(/\.(png|jpg|jpeg)(?=\?|$)/i, ".svg") : url;
     const res = await fetch(fetchUrl, { mode: "cors", credentials: "omit" });
-    if (!res.ok) return false;
+    if (!res.ok) return null;
     const ct = (res.headers.get("content-type") ?? "").toLowerCase();
-    let pngBlob: Blob | null = null;
-    if (ct.includes("svg")) {
-      pngBlob = await svgTextToPngBlob(await res.text());
-    } else {
-      const b = await res.blob();
-      pngBlob = b.type === "image/png" ? b : new Blob([b], { type: "image/png" });
+    if (ct.includes("svg")) return await svgTextToPngBlob(await res.text());
+    const b = await res.blob();
+    return b.type === "image/png" ? b : new Blob([b], { type: "image/png" });
+  } catch {
+    return null;
+  }
+}
+
+/** Phones/tablets: the share sheet saves to Photos ("Lưu hình ảnh") or sends straight to Zalo / Messenger. */
+function prefersShareSheet(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return (navigator.maxTouchPoints ?? 0) > 0 && /iPhone|iPad|iPod|Android|Macintosh/i.test(navigator.userAgent);
+}
+
+/** Share sheet on phones (blob must be ready: iOS needs a fresh tap), plain download elsewhere. */
+async function saveQrPng(png: Blob, filename: string): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
+  try {
+    if (prefersShareSheet() && typeof File !== "undefined" && typeof navigator.share === "function") {
+      const file = new File([png], filename, { type: "image/png" });
+      if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return "shared";
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") return "cancelled";
+        }
+      }
     }
-    if (!pngBlob) return false;
-    const objectUrl = URL.createObjectURL(pngBlob);
+    const objectUrl = URL.createObjectURL(png);
     try {
       const a = document.createElement("a");
       a.href = objectUrl;
@@ -105,12 +126,12 @@ async function downloadQrImage(url: string, filename: string): Promise<boolean> 
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      return true;
+      return "downloaded";
     } finally {
       setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
     }
   } catch {
-    return false;
+    return "failed";
   }
 }
 
@@ -224,13 +245,33 @@ export const SessionPaymentPanel: React.FC<Props> = ({ hold, room, sessionId: in
 
   const p = s?.payment;
   const due = s ? s.remaining : hold.payableAmount;
+  // PNG rendered as soon as the QR shows, so a tap on a phone can open the share sheet immediately
+  const qrPng = useRef<{ url: string; png: Blob | null } | null>(null);
+  const [onPhone, setOnPhone] = useState(false);
+  useEffect(() => {
+    setOnPhone(prefersShareSheet());
+  }, []);
+  const qrUrl = p?.qrUrl ?? null;
+  useEffect(() => {
+    if (!qrUrl) return;
+    let alive = true;
+    void prepareQrPng(qrUrl).then((png) => {
+      if (alive) qrPng.current = { url: qrUrl, png };
+    });
+    return () => {
+      alive = false;
+    };
+  }, [qrUrl]);
   const downloadQr = async () => {
     if (!p?.qrUrl || downloadingQr) return;
+    const ready = qrPng.current?.url === p.qrUrl ? qrPng.current.png : null;
     setDownloadingQr(true);
     try {
-      const ok = await downloadQrImage(p.qrUrl, `everyinn-${p.reference}.png`);
-      if (ok) toast.success("Đã tải ảnh mã QR về máy.");
-      else toast.info("Không tải tự động được — bấm giữ ảnh để lưu.");
+      const png = ready ?? (await prepareQrPng(p.qrUrl));
+      const r = png ? await saveQrPng(png, `everyinn-${p.reference}.png`) : "failed";
+      if (r === "shared") toast.success("Đã mở chia sẻ — chọn “Lưu hình ảnh” hoặc gửi thẳng qua Zalo/Messenger.");
+      else if (r === "downloaded") toast.success(onPhone ? "Đã tải ảnh QR vào Tệp — mẹo: bấm giữ ảnh → Lưu vào Ảnh." : "Đã tải ảnh mã QR về máy.");
+      else if (r === "failed") toast.info("Không lưu tự động được — bấm giữ ảnh QR để lưu.");
     } finally {
       setDownloadingQr(false);
     }
@@ -289,7 +330,7 @@ export const SessionPaymentPanel: React.FC<Props> = ({ hold, room, sessionId: in
             <div className="flex flex-wrap items-center justify-center gap-2">
               {p?.qrUrl ? (
                 <button type="button" onClick={downloadQr} disabled={downloadingQr} className="h-10 px-4 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
-                  {downloadingQr ? "Đang tải…" : "⬇ Tải mã QR"}
+                  {downloadingQr ? "Đang chuẩn bị…" : onPhone ? "📲 Lưu / gửi ảnh QR" : "⬇ Tải mã QR"}
                 </button>
               ) : null}
               <button type="button" onClick={share} disabled={!!busy || !sid} className="h-10 px-4 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-800 hover:bg-slate-50">
