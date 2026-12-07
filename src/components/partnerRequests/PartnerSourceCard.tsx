@@ -6,7 +6,7 @@
 import React from "react";
 import Link from "next/link";
 import type { PartnerAttribution, PartnerChip } from "@/types";
-import { COMMISSION_STATUS_LABEL, COMMISSION_STATUS_TONE, formatBps } from "@/lib/partnerRequests";
+import { COMMISSION_STATUS_LABEL, COMMISSION_STATUS_TONE, formatBps, hasServiceFee } from "@/lib/partnerRequests";
 import { vnd } from "./format";
 
 const isAttribution = (p: PartnerChip | PartnerAttribution): p is PartnerAttribution => typeof (p as PartnerAttribution).listPrice === "number";
@@ -45,10 +45,12 @@ export const PartnerSourceCard: React.FC<{ partner?: PartnerChip | PartnerAttrib
               <td className="py-0.5 text-slate-600">Giá niêm yết</td>
               <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(full.listPrice)}</td>
             </tr>
-            <tr>
-              <td className="py-0.5 text-slate-600">Phí dịch vụ hệ thống ({formatBps(full.serviceFeeBps)})</td>
-              <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(full.serviceFee)}</td>
-            </tr>
+            {hasServiceFee(full) && (
+              <tr>
+                <td className="py-0.5 text-slate-600">Phí dịch vụ hệ thống ({formatBps(full.serviceFeeBps)})</td>
+                <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(full.serviceFee)}</td>
+              </tr>
+            )}
             <tr>
               <td className="py-0.5 font-bold text-slate-800">Khách trả</td>
               <td className="py-0.5 text-right font-bold text-emerald-700">{vnd(full.guestTotal)}</td>

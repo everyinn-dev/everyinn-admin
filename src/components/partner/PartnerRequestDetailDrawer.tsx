@@ -3,10 +3,10 @@
 /**
  * PTN-3 one request of mine (`?request=<id>`): timeline gửi → đang xử lý → kết quả, what the owner changed, the
  * reject reason, the bookings it created with their commission state, "Huỷ yêu cầu" (open only, inline confirm,
- * expectedVersion + Idempotency-Key) and "Gửi lại" (closed without bookings → /partner prefilled).
+ * expectedVersion + Idempotency-Key) and "Gửi lại" (closed without bookings → the landing partner page `/doi-tac`,
+ * PTN-L, with the same criteria in the query string).
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
@@ -18,6 +18,7 @@ import {
   PARTNER_STATUS_LABEL,
   STATUS_TONE,
   editsSummary,
+  holdStateLabel,
   type BookingRequest,
   type BookingRequestEnvelope,
 } from "@/lib/partnerRequests";
@@ -26,6 +27,7 @@ import { formatVnLong, formatVnShort, formatVnd } from "@/lib/splitStayView";
 import { prefillFromRequest, prefillToQuery, requestTimeline } from "@/lib/partnerPortalView";
 import { PartnerAmountsBlock } from "./PartnerAmounts";
 import { newIntentKey } from "./intentKey";
+import { usePartnerPortal } from "./PartnerShell";
 
 interface Props {
   requestId: string;
@@ -49,8 +51,8 @@ const contactOf = (g: BookingRequest["guest"]) =>
   [g.phone ? `SĐT ${g.phone}` : null, g.zalo ? `Zalo ${g.zalo}` : null, g.instagram ? `IG ${g.instagram}` : null, g.facebook ? `FB ${g.facebook}` : null].filter(Boolean).join(" · ");
 
 export const PartnerRequestDetailDrawer: React.FC<Props> = ({ requestId, listUpdatedAt, onClose, onLoaded, onChanged, onUnauthorized }) => {
-  const router = useRouter();
   const toast = useToast();
+  const { bookingUrl } = usePartnerPortal();
   const [req, setReq] = useState<BookingRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -139,10 +141,11 @@ export const PartnerRequestDetailDrawer: React.FC<Props> = ({ requestId, listUpd
 
   const resend = () => {
     if (!req) return;
-    router.push(`/partner?${prefillToQuery(prefillFromRequest(req))}`);
+    window.open(`${bookingUrl}?${prefillToQuery(prefillFromRequest(req))}`, "_blank", "noopener,noreferrer");
   };
 
   const edits = req ? editsSummary(req) : [];
+  const hold = req ? holdStateLabel(req.hold) : null;
   const timeline = req ? requestTimeline(req) : [];
   const canResend = req && (req.status === "rejected" || req.status === "expired" || req.status === "cancelled");
 
@@ -207,6 +210,16 @@ export const PartnerRequestDetailDrawer: React.FC<Props> = ({ requestId, listUpd
               {req.isOpen && (
                 <p className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                   ⏳ Hạn xử lý: {formatVnLong(req.expiresAt)} — quá hạn yêu cầu tự đóng.
+                </p>
+              )}
+
+              {hold && (
+                <p
+                  className={`text-xs font-semibold rounded-lg px-3 py-2 border ${
+                    hold.active ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-slate-600 bg-slate-50 border-slate-200"
+                  }`}
+                >
+                  {hold.text}
                 </p>
               )}
 
@@ -355,7 +368,7 @@ export const PartnerRequestDetailDrawer: React.FC<Props> = ({ requestId, listUpd
                 onClick={resend}
                 className="w-full min-h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer"
               >
-                ↻ Gửi lại (tìm phòng với cùng tiêu chí)
+                ↻ Đặt lại trên trang đặt phòng ↗
               </button>
             )}
           </footer>

@@ -6,11 +6,18 @@
  *
  * Usage:
  *   node scripts/upsert-staff.mjs \
- *     --phone 0909000001 \        (or --login manor_partner)
+ *     --phone 0909000001 \
  *     --name "Lễ tân Demo" \
  *     --role receptionist \
  *     --password '<password>' \
  *     --out .backfill/upsert-staff.sql
+ *
+ * Partners (PTN-L): log in with their PHONE + password (Admin portal and the landing /doi-tac), so create them with
+ * `--phone` — it is stored normalized ("+84 90…" / "8490…" → "090…"), the same form the login route and
+ * POST /api/partner/phone-check look up:
+ *   node scripts/upsert-staff.mjs --phone 0909000009 --name "Đối tác A" --role partner --password '<password>' --out .backfill/partner-a.sql
+ * `--login <name>` (a login name such as manor_partner) is LEGACY: such an account cannot be recognised by phone
+ * on the landing.
  *
  * You may also pass the password via the `STAFF_PASSWORD` environment variable.
  *
@@ -36,6 +43,16 @@ export function quoteSql(value) {
   return `'${s.replaceAll("'", "''")}'`;
 }
 
+/** Mirror of src/lib/partnerPhone.ts normalizeVnPhone (digits, 84 → 0, 9–11 digits) — keep the two in sync. */
+export function normalizeVnPhone(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text || text.length > 32 || /[a-z]/i.test(text)) return null;
+  let d = text.replace(/\D/g, "");
+  if (/^84\d{9,10}$/.test(d)) d = `0${d.slice(2)}`;
+  else if (/^[1-9]\d{8}$/.test(d)) d = `0${d}`;
+  return /^\d{9,11}$/.test(d) ? d : null;
+}
+
 export function buildUpsertStaffSql({
   phone,
   passwordHash,
@@ -46,7 +63,13 @@ export function buildUpsertStaffSql({
   // Login id = `staff.phone`: a phone (8-15 digits / optional +) or, e.g. for partner accounts, a lowercase login
   // name (letter first, 3-32 of a-z 0-9 . _ -). The login route lowercases ids that contain letters.
   const rawLogin = String(phone ?? "").trim();
-  const cleanPhone = /[a-z]/i.test(rawLogin) ? rawLogin.toLowerCase() : rawLogin;
+  let cleanPhone = /[a-z]/i.test(rawLogin) ? rawLogin.toLowerCase() : rawLogin;
+  // PTN-L: a partner's phone is its login on the landing too — store the normalized form the lookups use
+  if (role === "partner" && !/[a-z]/i.test(rawLogin)) {
+    const normalized = normalizeVnPhone(rawLogin);
+    if (!normalized) throw new Error(`Invalid login "${rawLogin}" (a partner phone must be a Vietnamese number of 9-11 digits).`);
+    cleanPhone = normalized;
+  }
   if (!/^[0-9+]{8,15}$/.test(cleanPhone) && !/^[a-z][a-z0-9._-]{2,31}$/.test(cleanPhone)) {
     throw new Error(`Invalid login "${cleanPhone}" (expected a phone of 8-15 digits / optional + prefix, or a login name like manor_partner).`);
   }
@@ -125,7 +148,8 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.phone || !args.name || !args.password) {
     console.error(
-      "Usage: node scripts/upsert-staff.mjs --phone <phone>|--login <name> --name <fullName> --password <password> [--role receptionist|manager|partner] [--inactive] [--out .backfill/file.sql]"
+      "Usage: node scripts/upsert-staff.mjs --phone <phone> --name <fullName> --password <password> [--role receptionist|manager|partner|housekeeping] [--inactive] [--out .backfill/file.sql]\n" +
+        "  Partners: use --phone (their login on Admin and the landing /doi-tac). --login <name> is legacy."
     );
     process.exit(1);
   }

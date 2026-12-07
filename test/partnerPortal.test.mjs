@@ -45,7 +45,7 @@ test("rbac: staff keep the staff app; partner gets only the portal + split stay 
   assert.equal(can(undefined, "staff.app"), false);
   assert.equal(isStaffRole("partner"), false);
   assert.equal(isStaffRole("manager"), true);
-  assert.equal(homePathFor("partner"), "/partner");
+  assert.equal(homePathFor("partner"), "/partner/requests");
   assert.equal(homePathFor("receptionist"), "/dashboard");
   assert.equal(homePathFor("hacker"), "/login");
   for (const perms of Object.values(ROLE_PERMISSIONS)) assert.equal(new Set(perms).size, perms.length);

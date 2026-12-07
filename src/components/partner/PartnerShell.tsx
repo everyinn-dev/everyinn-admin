@@ -2,7 +2,8 @@
 
 /**
  * PTN-3 partner portal shell: its own auth guard (`/api/auth/me` — 401 → /login, a staff role → its staff home),
- * a light header with the partner's name, two nav items and logout. No staff nav, no DepositReminderModal.
+ * a light header with the partner's name, two nav items ("Yêu cầu & Đơn của tôi", "Thu nhập"), "Đặt phòng mới ↗"
+ * (PTN-L: booking moved to the landing `${LANDING_BASE_URL}/doi-tac`) and logout. No staff nav, no DepositReminderModal.
  *
  * The "Yêu cầu & Đơn của tôi" badge counts requests whose status moved since the partner last opened them
  * (localStorage per partner). The shell polls the first page of requests (ETag/304, 60 s, visible tab only); the
@@ -23,10 +24,15 @@ export interface PartnerIdentity {
   role: string;
 }
 
+/** PTN-L landing partner entry (new bookings), e.g. https://saigonliving-dev.hi-everyinn.workers.dev/doi-tac */
+export const landingPartnerUrl = (base: string | null | undefined): string => `${(base || "https://everyinn.vn").replace(/\/$/, "")}/doi-tac`;
+
 type Brief = Pick<BookingRequest, "id" | "status">;
 
 interface PartnerPortalContextValue {
   partner: PartnerIdentity;
+  /** `${LANDING_BASE_URL}/doi-tac` — where partners create new bookings */
+  bookingUrl: string;
   /** ids whose status changed since last opened */
   changedIds: ReadonlySet<string>;
   markRequestSeen: (r: Brief) => void;
@@ -44,8 +50,8 @@ export function usePartnerPortal(): PartnerPortalContextValue {
 }
 
 const NAV = [
-  { href: "/partner", label: "Kiểm tra phòng trống", short: "Phòng trống", icon: "🔍" },
   { href: "/partner/requests", label: "Yêu cầu & Đơn của tôi", short: "Yêu cầu & Đơn", icon: "📋" },
+  { href: "/partner/income", label: "Thu nhập", short: "Thu nhập", icon: "💰" },
 ] as const;
 
 const BADGE_POLL_MS = 60_000;
@@ -67,6 +73,7 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
   const router = useRouter();
   const pathname = usePathname();
   const [partner, setPartner] = useState<PartnerIdentity | null>(null);
+  const [bookingUrl, setBookingUrl] = useState<string>(landingPartnerUrl(null));
   const [seen, setSeen] = useState<SeenMap>({});
   const [latest, setLatest] = useState<Brief[]>([]);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -87,7 +94,11 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
           router.replace("/login");
           return;
         }
-        const data = (await res.json().catch(() => null)) as { authenticated?: boolean; staff?: { id: number; fullName: string; role: string } } | null;
+        const data = (await res.json().catch(() => null)) as {
+          authenticated?: boolean;
+          staff?: { id: number; fullName: string; role: string };
+          landingBaseUrl?: string;
+        } | null;
         if (!alive) return;
         if (!res.ok || !data?.authenticated || !data.staff) {
           router.replace("/login");
@@ -98,6 +109,7 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         setPartner({ id: data.staff.id, fullName: data.staff.fullName, role: data.staff.role });
+        setBookingUrl(landingPartnerUrl(data.landingBaseUrl));
         setSeen(readSeen(data.staff.id));
       } catch {
         if (alive) router.replace("/login?reason=network_error");
@@ -221,16 +233,16 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }
 
-  const ctx: PartnerPortalContextValue = { partner, changedIds, markRequestSeen, reportRequests, onUnauthorized };
+  const ctx: PartnerPortalContextValue = { partner, bookingUrl, changedIds, markRequestSeen, reportRequests, onUnauthorized };
   const badge = changedIds.size;
-  const isActive = (href: string) => (href === "/partner" ? pathname === "/partner" : pathname?.startsWith(href));
+  const isActive = (href: string) => Boolean(pathname?.startsWith(href));
 
   return (
     <PartnerPortalContext.Provider value={ctx}>
       <div className="min-h-screen bg-slate-50 flex flex-col">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
           <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-3">
-            <Link href="/partner" className="flex items-center gap-2 min-w-0">
+            <Link href="/partner/requests" className="flex items-center gap-2 min-w-0">
               <span className="h-8 w-8 shrink-0 rounded-lg bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center">EI</span>
               <span className="min-w-0">
                 <span className="block text-sm font-extrabold text-slate-900 leading-tight">Every Inn · Cổng đối tác</span>
@@ -251,6 +263,14 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
                   {n.href === "/partner/requests" && badge > 0 && <NavBadge n={badge} />}
                 </Link>
               ))}
+              <a
+                href={bookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ml-1 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
+              >
+                Đặt phòng mới ↗
+              </a>
             </nav>
             <button
               type="button"
@@ -266,7 +286,7 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
         <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-24 md:pb-8">{children}</main>
 
         {/* mobile bottom nav */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-2" aria-label="Điều hướng đối tác">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-3" aria-label="Điều hướng đối tác">
           {NAV.map((n) => (
             <Link
               key={n.href}
@@ -281,6 +301,17 @@ export const PartnerShell: React.FC<{ children: React.ReactNode }> = ({ children
               {n.href === "/partner/requests" && badge > 0 && <NavBadge n={badge} mobile />}
             </Link>
           ))}
+          <a
+            href={bookingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex flex-col items-center justify-center gap-0.5 py-2 min-h-14 text-[11px] font-bold text-emerald-700 bg-emerald-50"
+          >
+            <span className="text-lg" aria-hidden>
+              ➕
+            </span>
+            Đặt phòng mới ↗
+          </a>
         </nav>
       </div>
     </PartnerPortalContext.Provider>

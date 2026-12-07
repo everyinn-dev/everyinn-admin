@@ -1,5 +1,7 @@
 "use client";
 
+// TODO(PTN-L): removed after PTN-L UAT — partners search and book on the landing (/doi-tac); no route renders this view.
+
 /**
  * PTN-2 "Kiểm tra phòng trống" for partners: cơ sở, loại hình, ngày/giờ, số khách, hạng phòng → POST
  * /api/partner/availability/search (list price + partnerPricing, Core-masked). Day-use stays of 2+ nights at one cơ sở

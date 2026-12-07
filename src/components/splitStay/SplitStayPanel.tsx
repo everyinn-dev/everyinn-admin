@@ -9,7 +9,7 @@ import React from "react";
 import { useToast } from "@/components/ui/Toast";
 import { Spinner } from "@/components/ui/Spinner";
 import { branchLabel, classLabel, classMeta } from "@/lib/roomClasses";
-import { formatBps } from "@/lib/partnerRequests";
+import { formatBps, hasServiceFee } from "@/lib/partnerRequests";
 import {
   formatVnd,
   formatVnShort,
@@ -123,10 +123,12 @@ const PlanCard: React.FC<{
         </div>
         {pp && (
           <>
-            <div className="flex justify-between text-slate-600">
-              <span>Phí dịch vụ hệ thống ({formatBps(pp.serviceFeeBps)})</span>
-              <span>{formatVnd(pp.serviceFee)}</span>
-            </div>
+            {hasServiceFee(pp) && (
+              <div className="flex justify-between text-slate-600">
+                <span>Phí dịch vụ hệ thống ({formatBps(pp.serviceFeeBps)})</span>
+                <span>{formatVnd(pp.serviceFee)}</span>
+              </div>
+            )}
             <div className="flex justify-between text-slate-900 text-sm font-extrabold">
               <span>Khách trả</span>
               <span>{formatVnd(pp.guestTotal)}</span>
