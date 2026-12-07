@@ -9,16 +9,16 @@
   "x-callers-legend": {
     "admin-bff": "Admin BFF (everyinn-admin) — every operation",
     "agent-core": "AI receptionist + booking-session engine (everyinn-agent-core, ADR-013 / LSB) — only operations whose x-callers list it; others return 403 FORBIDDEN_CALLER",
-    "landing-bff": "Public landing BFF (every-inn-booking, LSB-1) — read-only storefront routes only (storefront, inventory version, availability search, quotes, public promotions)"
+    "landing-bff": "Public landing BFF (every-inn-booking, LSB-1) — read-only storefront routes (storefront, inventory version, availability search, quotes, public promotions); PTN-L: split-stay suggestions for the partner landing; JRN-1: journey step ingest"
   },
   "x-roles-legend": {
     "housekeeping": "Hourly housekeeper logged into Admin (HK-1). Accepted only from admin-bff; reads only its own cleanings / extra hours / pay (forced by X-EI-Actor-Id), never guest names, phones or door codes.",
     "default": "x-roles absent = staff only [manager, receptionist] (PTN-1 default-deny). A role not listed gets 403 FORBIDDEN_ROLE.",
-    "partner": "Sales partner logged into Admin (PTN-1). Accepted only from admin-bff; X-EI-Actor-Id is the partner account id. Sees list prices + partnerPricing, never guest PII, promotions, vouchers or custom prices."
+    "partner": "Sales partner (PTN-1; PTN-L: also on the landing). Accepted from admin-bff, landing-bff and agent-core; X-EI-Actor-Id is the partner account id. Sees the web price (public promotions applied, no service fee since PTN-L) + partnerPricing, never guest PII, private promotions, vouchers or custom prices. Holds / requests / journeys of another partner → 404."
   },
   "components": {
     "parameters": {
-      "Caller": { "name": "X-EI-Caller", "in": "header", "required": true, "schema": { "enum": ["admin-bff", "agent-core"] } },
+      "Caller": { "name": "X-EI-Caller", "in": "header", "required": true, "schema": { "enum": ["admin-bff", "agent-core", "landing-bff"] } },
       "ActorId": { "name": "X-EI-Actor-Id", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^\\d{1,12}$" } },
       "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist", "partner", "housekeeping"] } },
       "ActorName": { "name": "X-EI-Actor-Name", "in": "header", "required": false, "schema": { "type": "string", "description": "encodeURIComponent(display name)" } },
@@ -33,7 +33,9 @@
       "RateRuleId": { "name": "rateRuleId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "SurchargeRuleId": { "name": "surchargeRuleId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
       "ConfigKey": { "name": "configKey", "in": "path", "required": true, "schema": { "enum": ["booking_rules", "hourly_checkin_slots"] } },
-      "OutboxId": { "name": "outboxId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,120}$" } }
+      "OutboxId": { "name": "outboxId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,120}$" } },
+      "JourneyId": { "name": "journeyId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^bj_[A-Za-z0-9]{10,40}$" } },
+      "JourneyHeader": { "name": "X-EI-Journey-Id", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^bj_[A-Za-z0-9]{10,40}$" }, "description": "JRN-1 trace id. Optional on every Core write: when that journey exists, is open (and, for a partner, is its own) the write's steps go to it; else Core uses the journey linked to the entity, else opens a new one." }
     },
     "responses": {
       "Error": { "description": "Error (4xx/5xx)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
@@ -261,7 +263,9 @@
           "createdAt": { "$ref": "#/components/schemas/Instant" },
           "updatedAt": { "$ref": "#/components/schemas/Instant" },
           "channel": { "$ref": "#/components/schemas/SessionChannel" },
-          "sessionId": { "$ref": "#/components/schemas/NullableString" }
+          "sessionId": { "$ref": "#/components/schemas/NullableString" },
+          "partnerId": { "type": ["integer", "null"], "description": "PTN-L: the partner account that holds the room (null = staff / web / AI hold)" },
+          "journeyId": { "type": ["string", "null"], "description": "JRN-1: journey (trace id) linked to this hold; send it back as X-EI-Journey-Id / to POST /journeys/{journeyId}/steps" }
         }
       },
       "HoldEnvelope": {
@@ -273,6 +277,75 @@
           "replayed": { "type": "boolean" },
           "extended": { "type": "boolean", "description": "Only on POST /holds/{holdId}/extend: false when the requested expiry was not later than the current one (no-op)." }
         }
+      },
+      "JourneyChannel": { "enum": ["web", "partner", "admin", "ai_chat", "telegram"] },
+      "JourneyStatus": { "enum": ["open", "succeeded", "cancelled", "expired", "failed"] },
+      "StuckReason": { "enum": ["payment_claimed_unconfirmed", "paid_no_booking", "repeated_errors", "orphan_open"], "description": "payment_claimed_unconfirmed: PAYMENT_CLAIMED > 15 min, no BOOKING_CONFIRMED · paid_no_booking: PAYMENT_RECEIVED > 5 min, no BOOKING_CREATED · repeated_errors: ≥ 3 error steps in the last 10 min · orphan_open: open, last step > 2 h ago, no live hold and no open request (open partner requests are never alerted by age)" },
+      "Journey": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "JRN-1: one booking attempt (first hold / direct booking / partner request → succeeded, cancelled, expired or failed). Phone = last 4 digits only. Kept 90 days.",
+        "required": ["id", "channel", "status", "stage", "stageLabel", "outcomeCode", "outcomeNote", "startedBy", "partnerId", "propertyId", "roomId", "bookingType", "checkinAt", "checkoutAt", "bookingCode", "requestRef", "paymentRef", "phoneLast4", "stepCount", "errorCount", "lastErrorCode", "lastStepAt", "alertState", "alertReasons", "alertedAt", "startedAt", "endedAt", "version", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^bj_[A-Za-z0-9]{10,40}$" },
+          "channel": { "$ref": "#/components/schemas/JourneyChannel" },
+          "status": { "$ref": "#/components/schemas/JourneyStatus" },
+          "stage": { "type": ["string", "null"], "description": "code of the last step" },
+          "stageLabel": { "type": ["string", "null"], "description": "Vietnamese label of stage" },
+          "outcomeCode": { "type": ["string", "null"], "description": "step that closed the journey" },
+          "outcomeNote": { "type": ["string", "null"] },
+          "startedBy": { "type": "object", "additionalProperties": false, "required": ["type", "id", "name"], "properties": { "type": { "type": "string", "description": "staff | partner | web_guest | agent | housekeeper | system" }, "id": { "type": ["string", "null"] }, "name": { "type": ["string", "null"] } } },
+          "partnerId": { "type": ["integer", "null"] },
+          "propertyId": { "type": ["string", "null"] },
+          "roomId": { "type": ["string", "null"] },
+          "bookingType": { "type": ["string", "null"] },
+          "checkinAt": { "type": ["string", "null"] },
+          "checkoutAt": { "type": ["string", "null"] },
+          "bookingCode": { "type": ["string", "null"], "description": "EI-… (first booking)" },
+          "requestRef": { "type": ["string", "null"], "description": "YC-…" },
+          "paymentRef": { "type": ["string", "null"], "description": "EIPAY…" },
+          "phoneLast4": { "type": ["string", "null"], "pattern": "^\\d{4}$" },
+          "stepCount": { "type": "integer", "minimum": 0 },
+          "errorCount": { "type": "integer", "minimum": 0 },
+          "lastErrorCode": { "type": ["string", "null"] },
+          "lastStepAt": { "$ref": "#/components/schemas/Instant" },
+          "alertState": { "enum": ["none", "due", "sent"], "description": "sent = alerted and no step since (a new step resets it to none)" },
+          "alertReasons": { "type": "array", "items": { "$ref": "#/components/schemas/StuckReason" }, "description": "reasons already alerted (never alerted twice)" },
+          "alertedAt": { "type": ["string", "null"] },
+          "startedAt": { "$ref": "#/components/schemas/Instant" },
+          "endedAt": { "type": ["string", "null"] },
+          "version": { "type": "integer", "minimum": 1 },
+          "updatedAt": { "$ref": "#/components/schemas/Instant" }
+        }
+      },
+      "JourneyListItem": {"type": "object", "additionalProperties": false, "description": "Journey list row: Journey + stuckReasons (filled only with ?stuck=1, else null)", "required": ["id", "channel", "status", "stage", "stageLabel", "outcomeCode", "outcomeNote", "startedBy", "partnerId", "propertyId", "roomId", "bookingType", "checkinAt", "checkoutAt", "bookingCode", "requestRef", "paymentRef", "phoneLast4", "stepCount", "errorCount", "lastErrorCode", "lastStepAt", "alertState", "alertReasons", "alertedAt", "startedAt", "endedAt", "version", "updatedAt", "stuckReasons"], "properties": {"id": {"type": "string", "pattern": "^bj_[A-Za-z0-9]{10,40}$"}, "channel": {"$ref": "#/components/schemas/JourneyChannel"}, "status": {"$ref": "#/components/schemas/JourneyStatus"}, "stage": {"type": ["string", "null"], "description": "code of the last step"}, "stageLabel": {"type": ["string", "null"], "description": "Vietnamese label of stage"}, "outcomeCode": {"type": ["string", "null"], "description": "step that closed the journey"}, "outcomeNote": {"type": ["string", "null"]}, "startedBy": {"type": "object", "additionalProperties": false, "required": ["type", "id", "name"], "properties": {"type": {"type": "string", "description": "staff | partner | web_guest | agent | housekeeper | system"}, "id": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]}}}, "partnerId": {"type": ["integer", "null"]}, "propertyId": {"type": ["string", "null"]}, "roomId": {"type": ["string", "null"]}, "bookingType": {"type": ["string", "null"]}, "checkinAt": {"type": ["string", "null"]}, "checkoutAt": {"type": ["string", "null"]}, "bookingCode": {"type": ["string", "null"], "description": "EI-… (first booking)"}, "requestRef": {"type": ["string", "null"], "description": "YC-…"}, "paymentRef": {"type": ["string", "null"], "description": "EIPAY…"}, "phoneLast4": {"type": ["string", "null"], "pattern": "^\\d{4}$"}, "stepCount": {"type": "integer", "minimum": 0}, "errorCount": {"type": "integer", "minimum": 0}, "lastErrorCode": {"type": ["string", "null"]}, "lastStepAt": {"$ref": "#/components/schemas/Instant"}, "alertState": {"enum": ["none", "due", "sent"], "description": "sent = alerted and no step since (a new step resets it to none)"}, "alertReasons": {"type": "array", "items": {"$ref": "#/components/schemas/StuckReason"}, "description": "reasons already alerted (never alerted twice)"}, "alertedAt": {"type": ["string", "null"]}, "startedAt": {"$ref": "#/components/schemas/Instant"}, "endedAt": {"type": ["string", "null"]}, "version": {"type": "integer", "minimum": 1}, "updatedAt": {"$ref": "#/components/schemas/Instant"}, "stuckReasons": {"type": ["array", "null"], "items": {"$ref": "#/components/schemas/StuckReason"}}}},
+      "JourneyStep": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "seq", "at", "service", "step", "label", "status", "actor", "requestId", "clientStepId", "durationMs", "httpStatus", "errorCode", "message", "payload"],
+        "properties": {
+          "id": { "type": "integer" },
+          "seq": { "type": "integer", "minimum": 1 },
+          "at": { "$ref": "#/components/schemas/Instant" },
+          "service": { "enum": ["landing", "admin", "agent", "core", "telegram", "bank"] },
+          "step": { "type": "string", "description": "HOLD_CREATED, HOLD_EXTENDED, HOLD_RELEASED, HOLD_EXPIRED, GUEST_INFO_SAVED, PRICE_QUOTED, PRICE_CHANGED, PAYMENT_QR_ISSUED, PAYMENT_CLAIMED, PAYMENT_RECEIVED, PAYMENT_SHORT, REQUEST_SUBMITTED, REQUEST_REVIEWING, REQUEST_EDITED, OWNER_APPROVED, OWNER_REJECTED, REQUEST_CANCELLED, REQUEST_EXPIRED, BOOKING_CREATED, BOOKING_CONFIRMED, BOOKING_CANCELLED, TELEGRAM_SENT, TELEGRAM_FAILED, CONFLICT, ERROR" },
+          "label": { "type": "string", "description": "Vietnamese label" },
+          "status": { "enum": ["ok", "error", "info"] },
+          "actor": { "type": "object", "additionalProperties": false, "required": ["type", "id", "name"], "properties": { "type": { "type": ["string", "null"] }, "id": { "type": ["string", "null"] }, "name": { "type": ["string", "null"] } } },
+          "requestId": { "type": ["string", "null"] },
+          "clientStepId": { "type": ["string", "null"] },
+          "durationMs": { "type": ["integer", "null"] },
+          "httpStatus": { "type": ["integer", "null"] },
+          "errorCode": { "type": ["string", "null"] },
+          "message": { "type": ["string", "null"], "description": "≤ 300 chars, digit runs ≥ 8 masked to the last 4" },
+          "payload": { "type": ["object", "null"], "description": "PII-masked (phone / door / code / token / password … keys dropped, digit runs ≥ 8 → ****1234), ≤ 2 KB (else { truncated: true, preview })" }
+        }
+      },
+      "JourneyHead": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "stage"],
+        "properties": { "id": { "type": "string" }, "status": { "$ref": "#/components/schemas/JourneyStatus" }, "stage": { "type": ["string", "null"] } }
       },
       "Room": {
         "type": "object",
@@ -441,6 +514,7 @@
           "partner": { "$ref": "#/components/schemas/PartnerAttribution" },
           "housekeeper": { "$ref": "#/components/schemas/HousekeeperRef" },
           "housekeepingVersion": { "type": "integer", "description": "HK-1: send as expectedVersion to PUT /bookings/{id}/housekeeping (0 = never assigned)" },
+          "journeyId": { "type": ["string", "null"], "description": "JRN-1: journey linked to this booking (null for bookings made before journeys existed)" },
           "sessionId": { "$ref": "#/components/schemas/NullableString" },
           "voucher": {
             "type": ["object", "null"],
@@ -994,9 +1068,10 @@
       "PartnerPricing": {
         "type": "object",
         "additionalProperties": false,
-        "description": "PTN-2: only for the partner role. serviceFee = round1000(listPrice × serviceFeeBps), guestTotal = listPrice + serviceFee, commission = round1000(guestTotal × commissionBps). Split stays: per segment, then summed.",
+        "description": "PTN-2 / PTN-L: only for the partner role. promotionDiscount = best public promotion (web price = listPrice − promotionDiscount), serviceFee = serviceFeeBps > 0 ? round1000(web price × serviceFeeBps) : 0 (PTN-L: 0 bps, no service_fee charge line), guestTotal = web price + serviceFee, commission = round1000(guestTotal × commissionBps). Split stays: per segment, then summed. Requests created before PTN-L keep their stored numbers (promotionDiscount = listPrice + serviceFee − guestTotal ≥ 0).",
         "required": [
           "listPrice",
+          "promotionDiscount",
           "serviceFeeBps",
           "serviceFee",
           "guestTotal",
@@ -1005,6 +1080,9 @@
         ],
         "properties": {
           "listPrice": {
+            "$ref": "#/components/schemas/Vnd"
+          },
+          "promotionDiscount": {
             "$ref": "#/components/schemas/Vnd"
           },
           "serviceFeeBps": {
@@ -1539,6 +1617,8 @@
           "review",
           "decision",
           "bookingIds",
+          "hold",
+          "journeyId",
           "expiresAt",
           "createdAt",
           "updatedAt",
@@ -1783,6 +1863,45 @@
                 ]
               }
             }
+          },
+          "hold": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "PTN-L: rooms held for the request (sent from the landing with holdIds). Held 30 min after submission (≤ the request deadline); afterwards the holds lapse (active=false) but the request stays open until approve / reject / expiry. null = sent without holds.",
+            "required": [
+              "holdIds",
+              "holdUntil",
+              "active"
+            ],
+            "properties": {
+              "holdIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "one per segment, same order"
+              },
+              "holdUntil": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "active": {
+                "type": "boolean",
+                "description": "at least one hold is still live"
+              }
+            }
+          },
+          "journeyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "JRN-1: journey linked to the request"
           },
           "expiresAt": {
             "$ref": "#/components/schemas/Instant"
@@ -2908,13 +3027,14 @@
       "post": {
         "operationId": "createBookingRequest",
         "x-callers": [
-          "admin-bff"
+          "admin-bff",
+          "agent-core"
         ],
         "x-roles": [
           "partner"
         ],
         "x-idempotency": "required",
-        "summary": "PTN-3: a partner sends \"Yêu cầu đặt phòng\" — list price only, + system service fee (in the guest total) and the partner's commission, per segment then summed. Rooms re-checked live (409 ROOM_UNAVAILABLE with segments). expectedGuestTotal ≠ current → 409 PRICE_CHANGED (new amounts in details). Same open request twice → 409 DUPLICATE_REQUEST; > maxRequestsPerHour → 429 RATE_LIMITED. Deadline = min(check-in, now + requestTtlHours).",
+        "summary": "PTN-3: a partner sends \"Yêu cầu đặt phòng\" — list price only, + system service fee (in the guest total) and the partner's commission, per segment then summed. Rooms re-checked live (409 ROOM_UNAVAILABLE with segments). expectedGuestTotal ≠ current → 409 PRICE_CHANGED (new amounts in details). Same open request twice → 409 DUPLICATE_REQUEST; > maxRequestsPerHour → 429 RATE_LIMITED. Deadline = min(check-in, now + requestTtlHours). PTN-L: price = web price (best public promotion, locked in the request), service fee 0 bps; optional holdIds (one per segment, the partner's own live holds matching room + times; else 409 HOLD_MISMATCH / HOLD_EXPIRED with details.segmentIndex, holdId) are extended to min(now + 30 min, deadline) in the same batch. JRN-1: REQUEST_SUBMITTED step (journey of the holds, else a new partner journey).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2968,6 +3088,15 @@
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 24
+                  },
+                  "holdIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "PTN-L: the partner's live holds, one per segment in segment order (1 for a single room)"
                   },
                   "segments": {
                     "type": "array",
@@ -3308,7 +3437,7 @@
         ],
         "x-required-role": "manager",
         "x-idempotency": "required",
-        "summary": "PTN-3: create 1..N bookings (one per segment) in ONE batch: channel 'partner', list price locked at submit / last edit, a 'Phí dịch vụ hệ thống' incidental line dated at check-in, attribution (partner + fee + commission snapshot), one loyalty accrual per stay (first segment), request → approved. All or nothing: a taken slot → 409 AVAILABILITY_CHANGED (details.segments), the request stays open. agent-core = Telegram button with the approving manager as actor (decidedVia telegram).",
+        "summary": "PTN-3: create 1..N bookings (one per segment) in ONE batch: channel 'partner', list price locked at submit / last edit, a 'Phí dịch vụ hệ thống' incidental line dated at check-in, attribution (partner + fee + commission snapshot), one loyalty accrual per stay (first segment), request → approved. All or nothing: a taken slot → 409 AVAILABILITY_CHANGED (details.segments), the request stays open. agent-core = Telegram button with the approving manager as actor (decidedVia telegram). PTN-L: the service-fee line is added only when serviceFee > 0 (0 since PTN-L); the locked public promotion is redeemed on the bookings; still-live request holds are converted into the bookings in the same batch (no self-conflict), expired ones fall back to a live slot claim (409 AVAILABILITY_CHANGED if taken). JRN-1: BOOKING_CREATED per booking + OWNER_APPROVED (journey succeeded).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3380,7 +3509,7 @@
         ],
         "x-required-role": "manager",
         "x-idempotency": "required",
-        "summary": "PTN-3: reject with a reason code (other requires reason ≤ 300); the partner sees the reason.",
+        "summary": "PTN-3: reject with a reason code (other requires reason ≤ 300); the partner sees the reason. PTN-L: the request's holds are released in the same batch. JRN-1: OWNER_REJECTED step (journey cancelled).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3446,13 +3575,14 @@
       "post": {
         "operationId": "cancelBookingRequest",
         "x-callers": [
-          "admin-bff"
+          "admin-bff",
+          "agent-core"
         ],
         "x-roles": [
           "partner"
         ],
         "x-idempotency": "required",
-        "summary": "PTN-3: the partner withdraws its own open request.",
+        "summary": "PTN-3: the partner withdraws its own open request. PTN-L: its holds are released in the same batch. JRN-1: REQUEST_CANCELLED step (journey cancelled).",
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3508,10 +3638,11 @@
           "admin-bff"
         ],
         "x-roles": [
-          "manager"
+          "manager",
+          "partner"
         ],
         "x-required-role": "manager",
-        "summary": "PTN-3: partner × check-in month — bookings, list price, service fee, guest total, commission provisional / earned (confirmed + checked out) / void (cancelled, no-show). Money = snapshot at approval.",
+        "summary": "PTN-3: partner × check-in month — bookings, list price, service fee, guest total, commission provisional / earned (confirmed + checked out) / void (cancelled, no-show). Money = snapshot at approval. PTN-L: a partner gets only its own rows (partnerId forced to the actor; another partnerId → 404). Receptionist → 403.",
         "parameters": [
           {
             "name": "from",
@@ -4243,7 +4374,8 @@
       "post": {
         "operationId": "splitStay",
         "x-callers": [
-          "admin-bff"
+          "admin-bff",
+          "landing-bff"
         ],
         "x-roles": [
           "manager",
@@ -4390,9 +4522,10 @@
       "post": {
         "operationId": "createHold",
         "x-callers": ["admin-bff", "agent-core"],
+        "x-roles": ["manager", "receptionist", "partner"],
         "x-idempotency": "required",
-        "summary": "Create a 15-minute room hold locking occupancy and turnover inventory slots.",
-        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "summary": "Create a 15-minute room hold locking occupancy and turnover inventory slots. PTN-L partner: web price (public promotions forced, no customPrice / channel / promotion fields), channel 'partner', partnerId stored, at most 5 live holds per partner (429 PARTNER_HOLD_LIMIT, details.maxLiveHolds). JRN-1: opens (or joins, via X-EI-Journey-Id / the session link) a journey; HOLD_CREATED step; hold.journeyId.",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/JourneyHeader" }],
         "requestBody": {
           "required": true,
           "content": {
@@ -4429,7 +4562,8 @@
       "get": {
         "operationId": "getHold",
         "x-callers": ["admin-bff", "agent-core"],
-        "summary": "Get current hold status and remaining seconds.",
+        "x-roles": ["manager", "receptionist", "partner"],
+        "summary": "Get current hold status and remaining seconds. A partner sees only its own holds (else 404 HOLD_NOT_FOUND).",
         "responses": {
           "200": { "$ref": "#/components/responses/Hold" },
           "default": { "$ref": "#/components/responses/Error" }
@@ -4438,7 +4572,8 @@
       "patch": {
         "operationId": "updateHoldDraft",
         "x-callers": ["admin-bff", "agent-core"],
-        "summary": "Validate and save guest & payment draft onto the active hold (transitions to awaiting_payment without resetting timer).",
+        "x-roles": ["manager", "receptionist", "partner"],
+        "summary": "Validate and save guest & payment draft onto the active hold (transitions to awaiting_payment without resetting timer). Partner (own holds only): promotion / voucher / deposit fields are ignored, the best public promotion applies.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4474,8 +4609,9 @@
       "post": {
         "operationId": "extendHold",
         "x-callers": ["admin-bff", "agent-core"],
+        "x-roles": ["manager", "receptionist", "partner"],
         "x-idempotency": "required",
-        "summary": "Push a live hold's expiry later (quiet hours, OD-6). Exactly one of ttlSeconds / expiresAt; the new expiry must be in the future, ≤ now + 12h and ≤ checkinAt (else 422 HOLD_EXTEND_LIMIT with details.maxExpiresAt). A target at or before the current expiry is a no-op (extended=false).",
+        "summary": "Push a live hold's expiry later (quiet hours, OD-6). Exactly one of ttlSeconds / expiresAt; the new expiry must be in the future, ≤ now + 12h (partner: ≤ now + 30 min, own holds only) and ≤ checkinAt (else 422 HOLD_EXTEND_LIMIT with details.maxExpiresAt). A target at or before the current expiry is a no-op (extended=false). JRN-1: HOLD_EXTENDED step.",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": {
           "required": true,
@@ -4504,7 +4640,8 @@
       "post": {
         "operationId": "releaseHold",
         "x-callers": ["admin-bff", "agent-core"],
-        "summary": "Cancel the room hold and immediately free its inventory slots.",
+        "x-roles": ["manager", "receptionist", "partner"],
+        "summary": "Cancel the room hold and immediately free its inventory slots. Partner: own holds only. JRN-1: HOLD_RELEASED step (closes the journey as cancelled when nothing else is in flight).",
         "responses": {
           "200": { "$ref": "#/components/responses/Hold" },
           "default": { "$ref": "#/components/responses/Error" }
@@ -4517,7 +4654,7 @@
         "operationId": "confirmHold",
         "x-callers": ["admin-bff", "agent-core"],
         "x-idempotency": "required",
-        "summary": "Atomically convert an active hold into a confirmed booking with financial ledger entry and CDP accrual.",
+        "summary": "Atomically convert an active hold into a confirmed booking with financial ledger entry and CDP accrual. JRN-1: BOOKING_CREATED + BOOKING_CONFIRMED steps on the hold's journey (succeeded).",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "responses": {
           "201": { "$ref": "#/components/responses/Booking" },
@@ -4540,6 +4677,141 @@
               }
             }
           }
+        }
+      }
+    },
+    "/internal/v1/journeys": {
+      "get": {
+        "operationId": "listJourneys",
+        "x-callers": ["admin-bff"],
+        "x-roles": ["manager"],
+        "x-required-role": "manager",
+        "summary": "JRN-1: search / list journeys, newest first (keyset on startedAt DESC, id DESC; 30 per page). q = bj_ id, EI- booking code, YC- request ref, EIPAY payment ref, or any linked entity id (hold, booking, session, payment intent, Telegram card); 4 digits = phone last 4 within from/to (≤ 31 days; default the last 31 days). stuck=1 = matches a stuck rule right now (bounded scan of open journeys, one page, nextCursor null). List rows only (no steps).",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 120 } },
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/JourneyStatus" } },
+          { "name": "channel", "in": "query", "schema": { "$ref": "#/components/schemas/JourneyChannel" } },
+          { "name": "from", "in": "query", "description": "business date (UTC+7), on startedAt", "schema": { "$ref": "#/components/schemas/BusinessDate" } },
+          { "name": "to", "in": "query", "description": "business date (UTC+7), inclusive", "schema": { "$ref": "#/components/schemas/BusinessDate" } },
+          { "name": "stuck", "in": "query", "schema": { "enum": ["1"] } },
+          { "name": "hasError", "in": "query", "schema": { "enum": ["1"] } },
+          { "name": "cursor", "in": "query", "description": "nextCursor of the previous page", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journeys",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["journeys", "nextCursor"], "properties": { "journeys": { "type": "array", "items": { "$ref": "#/components/schemas/JourneyListItem" } }, "nextCursor": { "type": ["string", "null"] } } } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/journeys/stuck": {
+      "get": {
+        "operationId": "stuckJourneys",
+        "x-callers": ["agent-core"],
+        "summary": "JRN-1: journeys stuck right now with reasons not alerted yet (agent-core sends the Telegram alert, then POST /journeys/{journeyId}/alerted). Bounded, index-covered scan: ≤ 40 idle open journeys (alertState none, last step > 2 h ago, oldest first) + ≤ 40 recently active ones. reasons = all current, newReasons = not in alertReasons, message = Vietnamese labels of newReasons.",
+        "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 } }],
+        "responses": {
+          "200": {
+            "description": "Stuck journeys",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["items", "scannedAt"], "properties": {
+              "items": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["journey", "reasons", "newReasons", "message"], "properties": {
+                "journey": { "$ref": "#/components/schemas/Journey" },
+                "reasons": { "type": "array", "items": { "$ref": "#/components/schemas/StuckReason" } },
+                "newReasons": { "type": "array", "items": { "$ref": "#/components/schemas/StuckReason" } },
+                "message": { "type": "string" }
+              } } },
+              "scannedAt": { "$ref": "#/components/schemas/Instant" }
+            } } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/journeys/{journeyId}": {
+      "parameters": [{ "$ref": "#/components/parameters/JourneyId" }],
+      "get": {
+        "operationId": "getJourney",
+        "x-callers": ["admin-bff"],
+        "x-roles": ["manager"],
+        "x-required-role": "manager",
+        "summary": "JRN-1: one journey with all its steps (seq order, ≤ 1000), its links and the stuck reasons that match right now. 404 JOURNEY_NOT_FOUND.",
+        "responses": {
+          "200": {
+            "description": "Journey detail",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["journey", "steps", "links", "stuckReasons"], "properties": {
+              "journey": { "$ref": "#/components/schemas/Journey" },
+              "steps": { "type": "array", "items": { "$ref": "#/components/schemas/JourneyStep" } },
+              "links": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["entityType", "entityId", "createdAt"], "properties": { "entityType": { "enum": ["hold", "booking", "booking_request", "session", "payment_intent", "telegram_card"] }, "entityId": { "type": "string" }, "createdAt": { "$ref": "#/components/schemas/Instant" } } } },
+              "stuckReasons": { "type": "array", "items": { "$ref": "#/components/schemas/StuckReason" } }
+            } } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/journeys/{journeyId}/steps": {
+      "parameters": [{ "$ref": "#/components/parameters/JourneyId" }],
+      "post": {
+        "operationId": "ingestJourneySteps",
+        "x-callers": ["admin-bff", "agent-core", "landing-bff"],
+        "x-roles": ["manager", "receptionist", "partner"],
+        "x-idempotency": "required",
+        "summary": "JRN-1: clients (landing, Admin, agent-core: bot actor 900001 / web guest 900002 are receptionists) append their own steps to an existing journey. 1..20 steps, body ≤ 64 KB; each step is idempotent on (journeyId, clientStepId) — already stored ones count as duplicates. Unknown journey → 404 JOURNEY_NOT_FOUND; a partner only its own journeys (else 404). Close rules apply while the journey is open (e.g. BOOKING_CONFIRMED → succeeded); steps on a closed journey are still recorded. Links: session / payment_intent / telegram_card only (hold, booking and request links are Core-owned). at in the future is clamped to now; message / payload are PII-masked. Same Idempotency-Key + same body → replayed=true (accepted 0).",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["steps"], "properties": {
+            "steps": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "type": "object", "required": ["clientStepId", "at", "service", "step", "status"], "properties": {
+              "clientStepId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+              "at": { "$ref": "#/components/schemas/Instant" },
+              "service": { "enum": ["landing", "admin", "agent", "telegram", "bank"] },
+              "step": { "type": "string", "description": "a step code (see JourneyStep.step)" },
+              "status": { "enum": ["ok", "error", "info"] },
+              "message": { "type": "string", "maxLength": 300 },
+              "errorCode": { "type": "string", "pattern": "^[A-Z0-9_]{2,64}$" },
+              "httpStatus": { "type": "integer", "minimum": 100, "maximum": 599 },
+              "durationMs": { "type": "integer", "minimum": 0, "maximum": 3600000 },
+              "payload": { "type": "object", "description": "masked + capped at 2 KB server-side" },
+              "links": { "type": "array", "maxItems": 5, "items": { "type": "object", "required": ["entityType", "entityId"], "properties": { "entityType": { "enum": ["session", "payment_intent", "telegram_card"] }, "entityId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,120}$" } } } },
+              "paymentRef": { "type": "string", "pattern": "^[A-Za-z0-9_-]{3,40}$" },
+              "phoneLast4": { "type": "string", "pattern": "^\\d{4}$" }
+            } } }
+          } } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["accepted", "duplicates", "journey"], "properties": {
+              "accepted": { "type": "integer", "minimum": 0 },
+              "duplicates": { "type": "integer", "minimum": 0 },
+              "journey": { "$ref": "#/components/schemas/JourneyHead" },
+              "replayed": { "type": "boolean" }
+            } } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/v1/journeys/{journeyId}/alerted": {
+      "parameters": [{ "$ref": "#/components/parameters/JourneyId" }],
+      "post": {
+        "operationId": "markJourneyAlerted",
+        "x-callers": ["agent-core"],
+        "x-idempotency": "required",
+        "summary": "JRN-1: agent-core sent the Telegram alert for these reasons: they join alertReasons (set union, never alerted again), alertState sent, alertedAt now. No expectedVersion (commutative); a concurrent change → 409 VERSION_CONFLICT, retry with the same key.",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["reasons"], "properties": { "reasons": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/components/schemas/StuckReason" } } } } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Marked",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false, "required": ["journey"], "properties": { "journey": { "$ref": "#/components/schemas/Journey" }, "replayed": { "type": "boolean" } } } } }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -4577,7 +4849,7 @@
         "operationId": "createBooking",
         "x-callers": ["admin-bff"],
         "x-idempotency": "required",
-        "summary": "Create a manual booking: server pricing, atomic two-lane slot claim, promotion redemption (DB usage fence), optional deposit/payment ledger entries, CDP accrual (sync-first + outbox) — one D1 transaction.",
+        "summary": "Create a manual booking: server pricing, atomic two-lane slot claim, promotion redemption (DB usage fence), optional deposit/payment ledger entries, CDP accrual (sync-first + outbox) — one D1 transaction. JRN-1: opens a journey (channel admin; or joins X-EI-Journey-Id) with BOOKING_CREATED (+ BOOKING_CONFIRMED when confirmed); booking.journeyId.",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": {
           "required": true,
@@ -4906,7 +5178,7 @@
         "operationId": "confirmBooking",
         "x-callers": ["admin-bff"],
         "x-idempotency": "required",
-        "summary": "pending → confirmed; enqueues the CDP accrual (occurredAt = immutable booking.created_at).",
+        "summary": "pending → confirmed; enqueues the CDP accrual (occurredAt = immutable booking.created_at). JRN-1: BOOKING_CONFIRMED step while the booking's journey is open.",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["expectedVersion"] } } } },
         "responses": { "200": { "$ref": "#/components/responses/Booking" }, "default": { "$ref": "#/components/responses/Error" } }
@@ -4918,7 +5190,7 @@
         "operationId": "cancelBooking",
         "x-callers": ["admin-bff"],
         "x-idempotency": "required",
-        "summary": "Soft cancel (replaces legacy hard delete) before checkout: frees inventory, gives the promotion usage back, optional refund ≤ net received (ledger entry in the same transaction), records CDP outcome for counted bookings (no loyalty reversal in mock-v1). reasonCode 'no_show' is rejected (use /no-show); 'other' requires a reason.",
+        "summary": "Soft cancel (replaces legacy hard delete) before checkout: frees inventory, gives the promotion usage back, optional refund ≤ net received (ledger entry in the same transaction), records CDP outcome for counted bookings (no loyalty reversal in mock-v1). reasonCode 'no_show' is rejected (use /no-show); 'other' requires a reason. JRN-1: BOOKING_CANCELLED step while the booking's journey is open (journey cancelled).",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": {
           "required": true,
