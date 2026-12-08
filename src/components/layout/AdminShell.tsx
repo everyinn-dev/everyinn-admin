@@ -310,6 +310,19 @@ export const AdminShell: React.FC<AdminShellProps> = ({ children, bare = false }
               <span>Tài Chính</span>
             </Link>
           )}
+          {can(staff?.role, "journeys.view") && (
+            <Link
+              href="/ops/journeys"
+              className={`flex flex-col items-center gap-1 text-[11px] font-medium transition-colors ${
+                pathname.startsWith("/ops/journeys") ? "text-emerald-700 font-bold" : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <span className="w-5 h-5 inline-flex items-center justify-center text-base leading-none" aria-hidden>
+                🧭
+              </span>
+              <span>Hành trình</span>
+            </Link>
+          )}
         </nav>
 
         {/* Global Automated Deposit Reminder Popup Modal */}

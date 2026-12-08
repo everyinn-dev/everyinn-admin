@@ -5,6 +5,7 @@ import { getCurrentPrincipal, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { verifyStaffJwt } from "@/lib/jwt";
 import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
 import { homePathFor } from "@/lib/rbac";
+import { landingBaseUrl } from "@/lib/sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,8 @@ export async function GET() {
         aiNavEnabled,
         roomPricingEnabled,
       },
+      // PTN-L: partners book on the landing (`${landingBaseUrl}/doi-tac`); wrangler var LANDING_BASE_URL per env
+      ...(staff.role === "partner" ? { landingBaseUrl: await landingBaseUrl() } : {}),
     });
   } catch (error) {
     console.error("Auth me API error:", error);

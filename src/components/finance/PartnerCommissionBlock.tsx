@@ -69,6 +69,8 @@ export const PartnerCommissionBlock: React.FC<{ from: string; to: string; disabl
   if (!allowed) return null;
   const rows = report?.rows ?? [];
   const t = report?.totals;
+  // PTN-L: new partner requests carry no system fee — the column shows only when the range still has old fees
+  const showFee = rows.some((r) => r.serviceFee > 0);
 
   return (
     <div className="rounded-2xl border border-indigo-200 bg-white shadow-2xs overflow-hidden">
@@ -102,7 +104,7 @@ export const PartnerCommissionBlock: React.FC<{ from: string; to: string; disabl
                 <th className="px-3 py-2 text-left">Tháng</th>
                 <th className="px-3 py-2 text-right">Đơn</th>
                 <th className="px-3 py-2 text-right">Giá niêm yết</th>
-                <th className="px-3 py-2 text-right">Phí dịch vụ</th>
+                {showFee && <th className="px-3 py-2 text-right">Phí dịch vụ</th>}
                 <th className="px-3 py-2 text-right">Khách trả</th>
                 <th className="px-3 py-2 text-right text-amber-700">HH tạm tính</th>
                 <th className="px-3 py-2 text-right text-emerald-700">HH đủ điều kiện</th>
@@ -116,7 +118,7 @@ export const PartnerCommissionBlock: React.FC<{ from: string; to: string; disabl
                   <td className="px-3 py-2 text-slate-600">{monthLabel(r.month)}</td>
                   <td className="px-3 py-2 text-right">{fmt.format(r.bookings)}</td>
                   <td className="px-3 py-2 text-right">{money(r.listPrice)}</td>
-                  <td className="px-3 py-2 text-right">{money(r.serviceFee)}</td>
+                  {showFee && <td className="px-3 py-2 text-right">{money(r.serviceFee)}</td>}
                   <td className="px-3 py-2 text-right font-semibold">{money(r.guestTotal)}</td>
                   <td className="px-3 py-2 text-right font-bold text-amber-700">{money(r.commission.provisional)}</td>
                   <td className="px-3 py-2 text-right font-bold text-emerald-700">{money(r.commission.earned)}</td>
@@ -132,7 +134,7 @@ export const PartnerCommissionBlock: React.FC<{ from: string; to: string; disabl
                   </td>
                   <td className="px-3 py-2 text-right">{fmt.format(t.bookings)}</td>
                   <td className="px-3 py-2 text-right">{money(t.listPrice)}</td>
-                  <td className="px-3 py-2 text-right">{money(t.serviceFee)}</td>
+                  {showFee && <td className="px-3 py-2 text-right">{money(t.serviceFee)}</td>}
                   <td className="px-3 py-2 text-right">{money(t.guestTotal)}</td>
                   <td className="px-3 py-2 text-right text-amber-700">{money(t.commission.provisional)}</td>
                   <td className="px-3 py-2 text-right text-emerald-700">{money(t.commission.earned)}</td>

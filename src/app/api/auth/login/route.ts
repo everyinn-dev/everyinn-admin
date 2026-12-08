@@ -4,6 +4,7 @@ import { createSession, SESSION_COOKIE_NAME, SESSION_DURATION_DAYS, verifyPasswo
 import { logEvent } from "@/lib/audit";
 import { isAiNavEnabled, isHousekeepingEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
 import { homePathFor, isRole, type Role } from "@/lib/rbac";
+import { normalizeVnPhone } from "@/lib/partnerPhone";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,16 +22,14 @@ export async function POST(req: NextRequest) {
     const trimmed = phone.trim();
     const cleanPhone = /[a-z]/i.test(trimmed) ? trimmed.toLowerCase() : trimmed;
 
-    const staffUser = await db
-      .prepare("SELECT * FROM staff WHERE phone = ? AND is_active = 1 LIMIT 1")
-      .bind(cleanPhone)
-      .first<{
-        id: number;
-        phone: string;
-        password_hash: string;
-        full_name: string;
-        role: string;
-      }>();
+    type StaffLoginRow = { id: number; phone: string; password_hash: string; full_name: string; role: string };
+    const findByLogin = (login: string) =>
+      db.prepare("SELECT * FROM staff WHERE phone = ? AND is_active = 1 LIMIT 1").bind(login).first<StaffLoginRow>();
+
+    // PTN-L: partners log in with their phone — "+84 90…" / "8490…" / "90…" also find the stored "090…" row
+    let staffUser = await findByLogin(cleanPhone);
+    const normalized = /[a-z]/i.test(cleanPhone) ? null : normalizeVnPhone(cleanPhone);
+    if (!staffUser && normalized && normalized !== cleanPhone) staffUser = await findByLogin(normalized);
 
     if (!staffUser) {
       return NextResponse.json(

@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 import { resolveIntentKey, type IntentKey } from "@/lib/intentKey";
 import { can } from "@/lib/rbac";
+import { journeyHref } from "@/lib/journeys";
 import { branchLabel, classLabel } from "@/lib/roomClasses";
 import {
   BOOKING_TYPE_LABEL,
@@ -23,6 +24,8 @@ import {
   STATUS_TONE,
   editsSummary,
   formatBps,
+  hasServiceFee,
+  holdStateLabel,
   type BookingRequest,
   type BookingRequestEnvelope,
   type SegmentProblem,
@@ -224,6 +227,7 @@ export const PartnerRequestReviewDrawer: React.FC<Props> = ({ requestId, onClose
   const editable = Boolean(r?.isOpen && canDecide);
   const edits = r ? editsSummary(r) : [];
   const expired = r ? r.isOpen && Date.parse(r.expiresAt) < Date.now() : false;
+  const hold = r ? holdStateLabel(r.hold) : null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end" onClick={onClose}>
@@ -236,12 +240,26 @@ export const PartnerRequestReviewDrawer: React.FC<Props> = ({ requestId, onClose
               {r && <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${STATUS_TONE[r.status]}`}>{STAFF_STATUS_LABEL[r.status]}</span>}
               {r?.isSplit && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-purple-200 bg-purple-50 text-purple-700">🔀 Ghép {r.segments.length} chặng</span>}
               {r?.edited && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-700">✏️ Đã chỉnh</span>}
+              {r?.journeyId && can(role, "journeys.view") && (
+                <a href={journeyHref(r.journeyId)} className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" title="Xem hành trình đặt phòng">
+                  🧭 Hành trình
+                </a>
+              )}
             </div>
             <h3 className="text-base font-bold text-slate-900 mt-1 truncate">Yêu cầu từ {r ? (r.partner.name ?? `Partner #${r.partner.id}`) : "partner"}</h3>
             {r && (
               <p className="text-[11px] text-slate-500">
                 Gửi lúc {vnLong(r.createdAt)}
                 {r.isOpen && <span className={expired ? " text-rose-600 font-bold" : " text-amber-700 font-bold"}> · Hạn xử lý {vnShort(r.expiresAt)}{expired ? " (đã quá hạn)" : ""}</span>}
+              </p>
+            )}
+            {hold && (
+              <p
+                className={`mt-1 inline-block text-[11px] font-bold px-1.5 py-0.5 rounded border ${
+                  hold.active ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-slate-100 text-slate-600"
+                }`}
+              >
+                {hold.text}
               </p>
             )}
           </div>
@@ -354,10 +372,12 @@ export const PartnerRequestReviewDrawer: React.FC<Props> = ({ requestId, onClose
                       <td className="py-0.5 text-slate-600">Giá niêm yết</td>
                       <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(r.pricing.listPrice)}</td>
                     </tr>
-                    <tr>
-                      <td className="py-0.5 text-slate-600">Phí dịch vụ hệ thống ({formatBps(r.pricing.serviceFeeBps)})</td>
-                      <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(r.pricing.serviceFee)}</td>
-                    </tr>
+                    {hasServiceFee(r.pricing) && (
+                      <tr>
+                        <td className="py-0.5 text-slate-600">Phí dịch vụ hệ thống ({formatBps(r.pricing.serviceFeeBps)})</td>
+                        <td className="py-0.5 text-right font-semibold text-slate-800">{vnd(r.pricing.serviceFee)}</td>
+                      </tr>
+                    )}
                     <tr className="border-t border-slate-200">
                       <td className="pt-1 font-bold text-slate-900">Khách trả</td>
                       <td className="pt-1 text-right font-extrabold text-emerald-700">{vnd(r.pricing.guestTotal)}</td>

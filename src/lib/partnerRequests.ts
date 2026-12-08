@@ -48,6 +48,12 @@ export interface RequestBooking {
   commissionStatus: CommissionStatus;
 }
 
+export interface RequestHold {
+  holdIds: string[];
+  holdUntil: string | null;
+  active: boolean;
+}
+
 export interface SegmentProblem {
   segmentIndex: number;
   roomId: string;
@@ -100,6 +106,10 @@ export interface BookingRequest {
   bookings?: RequestBooking[];
   commissionSummary?: { provisional: number; earned: number; void: number; status: CommissionStatus | null };
   expiresAt: string;
+  /** PTN-L: rooms Core holds for an open request (null / absent = no hold; older Cores omit the field) */
+  hold?: RequestHold | null;
+  /** JRN-1: journey linked to the request (older Cores omit the field) */
+  journeyId?: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -193,4 +203,28 @@ export function editsSummary(r: Pick<BookingRequest, "edited" | "original" | "se
 export function requestBucket(status: RequestStatus): "open" | "created" | "closed" {
   if (status === "pending" || status === "reviewing") return "open";
   return status === "approved" ? "created" : "closed";
+}
+
+/** PTN-L partner pricing: the "Phí dịch vụ hệ thống" line only when there is a fee (new requests have 0). */
+export function hasServiceFee(amounts: Pick<PartnerAmounts, "serviceFee"> | null | undefined): boolean {
+  return Number(amounts?.serviceFee ?? 0) > 0;
+}
+
+const VN_OFFSET_MS = 7 * 3600 * 1000;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * PTN-L hold state of a request: "🔒 Đang giữ phòng tới HH:MM" (VN time; "HH:MM dd/MM" when not today) while active,
+ * "Đã thả giữ phòng" once released, null when the request has no hold.
+ */
+export function holdStateLabel(hold: RequestHold | null | undefined, nowMs: number = Date.now()): { active: boolean; text: string } | null {
+  if (!hold) return null;
+  if (!hold.active) return { active: false, text: "Đã thả giữ phòng" };
+  const until = hold.holdUntil ? Date.parse(hold.holdUntil) : NaN;
+  if (!Number.isFinite(until)) return { active: true, text: "🔒 Đang giữ phòng" };
+  const u = new Date(until + VN_OFFSET_MS);
+  const n = new Date(nowMs + VN_OFFSET_MS);
+  const hhmm = `${pad2(u.getUTCHours())}:${pad2(u.getUTCMinutes())}`;
+  const sameDay = u.toISOString().slice(0, 10) === n.toISOString().slice(0, 10);
+  return { active: true, text: `🔒 Đang giữ phòng tới ${hhmm}${sameDay ? "" : ` ${pad2(u.getUTCDate())}/${pad2(u.getUTCMonth() + 1)}`}` };
 }

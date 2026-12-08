@@ -29,10 +29,12 @@ export type Permission =
   /** HK-1 see who cleans a booking (drawer, Gantt). */
   | "housekeeping.view"
   /** HK-1 assign housekeepers, extra hours, hourly rate, pay report (owner). */
-  | "housekeeping.manage";
+  | "housekeeping.manage"
+  /** JRN-1 booking-journey lookup (/ops/journeys) — steps, errors, stuck reasons (owner). */
+  | "journeys.view";
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view", "housekeeping.view", "housekeeping.manage"],
+  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view", "housekeeping.view", "housekeeping.manage", "journeys.view"],
   receptionist: ["staff.app", "split_stay.search", "partner_requests.view", "housekeeping.view"],
   partner: ["partner.portal", "split_stay.search"],
   housekeeping: ["housekeeping.portal"],
@@ -55,7 +57,7 @@ export function can(role: unknown, permission: Permission): boolean {
 /** Where a role lands after login (and where the staff shell sends a partner / housekeeper). */
 export function homePathFor(role: unknown): string {
   if (can(role, "staff.app")) return "/dashboard";
-  if (can(role, "partner.portal")) return "/partner";
+  if (can(role, "partner.portal")) return "/partner/requests"; // PTN-L: booking moved to the landing (/doi-tac)
   if (can(role, "housekeeping.portal")) return "/housekeeping";
   return "/login";
 }

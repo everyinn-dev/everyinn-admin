@@ -53,7 +53,7 @@ function LoginForm() {
         });
       }
 
-      // PTN-1: each role lands on its own home (partner → /partner)
+      // PTN-1: each role lands on its own home (partner → /partner/requests, PTN-L)
       router.push(data.staff?.homePath ?? homePathFor(data.staff?.role));
       router.refresh();
     } catch (err: any) {

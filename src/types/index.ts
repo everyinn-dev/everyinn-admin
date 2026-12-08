@@ -232,6 +232,8 @@ export interface Booking extends ControlFields {
   housekeeper?: HousekeeperChip | null;
   /** HK-1: send as expectedVersion when changing the housekeeper (0 = never assigned) */
   housekeepingVersion?: number;
+  /** JRN-1: booking journey (null for bookings made before journeys existed) */
+  journeyId?: string | null;
   property_id: string;
   room_id: string;
   room_name?: string;
@@ -347,6 +349,8 @@ export interface GanttBookingItem {
   housekeeper?: HousekeeperChip | null;
   /** HK-1: from the booking detail (expectedVersion for PUT /api/bookings/:id/housekeeping) */
   housekeepingVersion?: number;
+  /** JRN-1: from the booking detail (manager link "🧭 Hành trình") */
+  journeyId?: string | null;
   voucherCode?: string | null;
   roomId: string;
   guestName: string;

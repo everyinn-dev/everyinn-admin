@@ -585,6 +585,8 @@ export interface CoreBookingDto {
   /** HK-1 */
   housekeeper?: HousekeeperChip | null;
   housekeepingVersion?: number;
+  /** JRN-1 */
+  journeyId?: string | null;
   propertyId: string;
   roomId: string;
   roomName: string | null;
@@ -713,6 +715,7 @@ export function toLegacyBookingRow(d: CoreBookingDto): Booking {
     partner: d.partner ?? null,
     housekeeper: d.housekeeper ?? null,
     housekeepingVersion: d.housekeepingVersion ?? 0,
+    journeyId: d.journeyId ?? null,
     property_id: d.propertyId,
     room_id: d.roomId,
     room_name: u(d.roomName),

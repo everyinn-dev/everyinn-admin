@@ -18,6 +18,8 @@ import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
 import { PartnerSourceCard } from "@/components/partnerRequests/PartnerSourceCard";
 import { HousekeeperAssignCard } from "@/components/housekeeping/HousekeeperAssignCard";
 import { can } from "@/lib/rbac";
+import { journeyHref } from "@/lib/journeys";
+import Link from "next/link";
 import { balanceOf } from "@/lib/ledger";
 import { bookingRowToItem, canCloseBooking, isClosedBooking, isVersionConflict, netReceivedOf, type BffError } from "@/lib/bookingClosure";
 import type { Booking, ClosureReasonCode } from "@/types";
@@ -322,6 +324,16 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
               <PartnerBadge partner={currentBooking.partner} />
               {currentBooking.voucherCode && (
                 <span className="text-[11px] font-bold text-purple-800 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">🎟 {currentBooking.voucherCode}</span>
+              )}
+              {/* JRN-1: manager deep link to the booking journey (steps, errors) */}
+              {currentBooking.journeyId && can(staffRole, "journeys.view") && (
+                <Link
+                  href={journeyHref(currentBooking.journeyId)}
+                  className="text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 rounded border border-emerald-200"
+                  title="Xem hành trình đặt phòng"
+                >
+                  🧭 Hành trình
+                </Link>
               )}
             </div>
             <h3 className="text-base font-bold text-slate-900 mt-1">

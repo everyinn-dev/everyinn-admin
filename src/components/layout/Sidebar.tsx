@@ -147,6 +147,16 @@ export const Sidebar: React.FC<{ isManager?: boolean; aiNavEnabled?: boolean }> 
         </svg>
       ),
     },
+    {
+      // JRN-1: booking-journey lookup (steps, errors, stuck) — manager only
+      label: "Hành trình",
+      href: "/ops/journeys",
+      icon: (
+        <span className="w-5 h-5 inline-flex items-center justify-center text-base leading-none" aria-hidden>
+          🧭
+        </span>
+      ),
+    },
   ];
   const visibleManagerItems = filterSidebarManagerItems(managerNavItems, { isManager, aiNavEnabled });
   const navItems = [...baseNavItems, ...visibleManagerItems];

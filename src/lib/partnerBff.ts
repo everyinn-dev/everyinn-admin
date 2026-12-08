@@ -6,6 +6,7 @@
  * all computed there. These helpers only forward the fields each role may send.
  */
 import { agentCore } from "./cores.ts";
+import { defaultIncomeRange, incomeRangeError } from "./partnerIncome.ts";
 import type { Staff } from "@/types";
 
 type Json = Record<string, unknown>;
@@ -162,6 +163,20 @@ export function listQuery(params: URLSearchParams, opts: { staff: boolean }): Re
     partnerId: opts.staff && partnerId && /^\d{1,12}$/.test(partnerId) ? partnerId : undefined,
     limit: "30",
   };
+}
+
+/**
+ * PTN-L `GET /api/partner/commissions?from=YYYY-MM&to=YYYY-MM` → Core query. Missing months default to the last 3
+ * months (VN time); invalid months or a span over 12 months → 400. Never forwards a partnerId: Core forces the
+ * partner's own id from the actor headers.
+ */
+export function incomeQuery(params: URLSearchParams, nowMs: number = Date.now()): { from: string; to: string } {
+  const def = defaultIncomeRange(nowMs);
+  const from = params.get("from") || def.from;
+  const to = params.get("to") || (params.get("from") ? from : def.to);
+  const error = incomeRangeError(from, to);
+  if (error) throw new BffInputError(error);
+  return { from, to };
 }
 
 /**
