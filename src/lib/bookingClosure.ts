@@ -67,6 +67,7 @@ export function bookingRowToItem(b: Booking): GanttBookingItem {
     partner: b.partner ?? null,
     housekeeper: b.housekeeper ?? null,
     housekeepingVersion: b.housekeepingVersion ?? 0,
+    journeyId: b.journeyId ?? null,
     roomId: b.room_id,
     guestName: b.member_name,
     phone: b.member_phone,

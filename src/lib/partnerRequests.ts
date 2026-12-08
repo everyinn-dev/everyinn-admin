@@ -108,6 +108,8 @@ export interface BookingRequest {
   expiresAt: string;
   /** PTN-L: rooms Core holds for an open request (null / absent = no hold; older Cores omit the field) */
   hold?: RequestHold | null;
+  /** JRN-1: journey linked to the request (older Cores omit the field) */
+  journeyId?: string | null;
   createdAt: string;
   updatedAt: string;
   version: number;

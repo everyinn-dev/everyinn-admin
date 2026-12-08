@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/apiClient";
 import { resolveIntentKey, type IntentKey } from "@/lib/intentKey";
 import { can } from "@/lib/rbac";
+import { journeyHref } from "@/lib/journeys";
 import { branchLabel, classLabel } from "@/lib/roomClasses";
 import {
   BOOKING_TYPE_LABEL,
@@ -239,6 +240,11 @@ export const PartnerRequestReviewDrawer: React.FC<Props> = ({ requestId, onClose
               {r && <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded border ${STATUS_TONE[r.status]}`}>{STAFF_STATUS_LABEL[r.status]}</span>}
               {r?.isSplit && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-purple-200 bg-purple-50 text-purple-700">🔀 Ghép {r.segments.length} chặng</span>}
               {r?.edited && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-700">✏️ Đã chỉnh</span>}
+              {r?.journeyId && can(role, "journeys.view") && (
+                <a href={journeyHref(r.journeyId)} className="text-[11px] font-bold px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" title="Xem hành trình đặt phòng">
+                  🧭 Hành trình
+                </a>
+              )}
             </div>
             <h3 className="text-base font-bold text-slate-900 mt-1 truncate">Yêu cầu từ {r ? (r.partner.name ?? `Partner #${r.partner.id}`) : "partner"}</h3>
             {r && (
