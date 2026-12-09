@@ -162,6 +162,8 @@ const attribution = {
   name: "Đối Tác A",
   requestId: "brq_1",
   requestRef: "YC-261220-ABCD",
+  source: "request",
+  holdId: null,
   segmentIndex: 0,
   segmentCount: 2,
   listPrice: 620000,
