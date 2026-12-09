@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { destroySession, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { destroySession, revokePortalSession, SESSION_COOKIE_NAME } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,6 +8,8 @@ export async function POST(req: NextRequest) {
     if (token) {
       const db = await getDb();
       await destroySession(db, token);
+      // PTN-P: a partner / housekeeper JWT is revoked for real (session_epoch + 1); staff JWTs just lose the cookie
+      await revokePortalSession(db, token, req.headers);
     }
 
     const response = NextResponse.json({ success: true });

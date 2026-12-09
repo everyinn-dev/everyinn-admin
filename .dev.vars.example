@@ -8,6 +8,7 @@ AI_NAV_ENABLED="true"
 # RP-3: set to "true" locally to show the per-room list price UI (calendar "Giá niêm yết", promotion room chips)
 ROOM_PRICING_ENABLED="true"
 
-# PTN-L: shared secret for POST /api/partner/phone-check (landing → Admin, header `x-ei-internal`).
-# Unset = the route answers 404. Same value as the landing's secret. Remote: `npx wrangler secret put PARTNER_INTERNAL_SECRET [--env dev]`.
-PARTNER_INTERNAL_SECRET=""
+# PTN-P: HMAC key for the partner assertion (GET /api/partner/me, header x-ei-partner-assertion on Core calls as a
+# partner). Same value as Booking Core and agent-core. Unset = partner APIs answer 503. Any long random string locally.
+# Remote (owner): `npx wrangler secret put PARTNER_ASSERTION_KEY [--env dev]`.
+PARTNER_ASSERTION_KEY=""

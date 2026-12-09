@@ -6,6 +6,7 @@
 import React, { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { can } from "@/lib/rbac";
+import { LEGACY_PARTNER_REQUESTS_NAV } from "@/lib/adminNav";
 import { useAdminStaff } from "@/components/layout/AdminShell";
 import { PartnerRequestsTab } from "@/components/partnerRequests/PartnerRequestsTab";
 import { usePartnerRequestFeed } from "@/components/partnerRequests/usePartnerRequestFeed";
@@ -16,7 +17,7 @@ export const BookingsTabs: React.FC = () => {
   const router = useRouter();
   const pathname = usePathname() ?? "/bookings";
   const role = useAdminStaff()?.role;
-  const canSee = can(role, "partner_requests.view");
+  const canSee = LEGACY_PARTNER_REQUESTS_NAV && can(role, "partner_requests.view"); // PTN-P: legacy tab hidden
   const feed = usePartnerRequestFeed(canSee);
   const tab = canSee && searchParams?.get("tab") === "partner" ? "partner" : "bookings";
   const requestId = tab === "partner" ? searchParams?.get("request") || null : null;

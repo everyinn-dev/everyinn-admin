@@ -7,6 +7,7 @@
  */
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { Staff } from "@/types";
+import { PARTNER_ASSERTION_HEADER, getPartnerAssertionKey, signPartnerAssertion } from "./partnerAssertion.ts";
 
 export type CoreName = "booking" | "cdp" | "agent";
 
@@ -42,7 +43,8 @@ export class CoreError extends Error {
 }
 
 export interface CoreCallOptions {
-  staff: Pick<Staff, "id" | "role" | "full_name">;
+  /** PTN-P: for role partner, `session_epoch` (from the fresh re-read) goes into the signed partner assertion */
+  staff: Pick<Staff, "id" | "role" | "full_name" | "session_epoch">;
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
   /** Required for every mutating Booking Core command (§10.1). */
@@ -120,6 +122,13 @@ export async function callCore<T>(
   });
   if (opts.idempotencyKey) headers.set("idempotency-key", opts.idempotencyKey);
   if (opts.ifNoneMatch) headers.set("if-none-match", opts.ifNoneMatch);
+  // PTN-P: Core / agent-core accept role partner only with a valid signed assertion (fresh, 120 s) — never logged
+  if (opts.staff.role === "partner") {
+    const key = await getPartnerAssertionKey();
+    if (!key) throw new CoreError(503, "PARTNER_ASSERTION_UNAVAILABLE", "Dịch vụ đối tác tạm thời gián đoạn.");
+    const signed = await signPartnerAssertion({ pid: opts.staff.id, name: opts.staff.full_name ?? "", epoch: opts.staff.session_epoch ?? 0 }, key);
+    headers.set(PARTNER_ASSERTION_HEADER, signed.token);
+  }
   let body: string | undefined;
   if (opts.body !== undefined) {
     headers.set("content-type", "application/json");

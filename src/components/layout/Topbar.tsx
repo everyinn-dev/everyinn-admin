@@ -7,6 +7,7 @@ import { Button } from "../ui/Button";
 import { clearAllCache, getCachedRoomsClient } from "@/lib/localCache";
 import { branchLabel } from "@/lib/roomClasses";
 import { can } from "@/lib/rbac";
+import { LEGACY_PARTNER_REQUESTS_NAV } from "@/lib/adminNav";
 import { usePartnerRequestFeed } from "../partnerRequests/usePartnerRequestFeed";
 
 interface TopbarProps {
@@ -30,7 +31,8 @@ export const Topbar: React.FC<TopbarProps> = ({ staff }) => {
   }, []);
   const [loggingOut, setLoggingOut] = useState(false);
   // PTN-5 bell: open partner requests (shared poll with the popup and the /bookings tab)
-  const canSeeRequests = can(staff?.role, "partner_requests.view");
+  // PTN-P: legacy queue — entry hidden (LEGACY_PARTNER_REQUESTS_NAV), so no poll either
+  const canSeeRequests = LEGACY_PARTNER_REQUESTS_NAV && can(staff?.role, "partner_requests.view");
   const partnerFeed = usePartnerRequestFeed(canSeeRequests);
   const openRequests = partnerFeed?.counts.open ?? 0;
 

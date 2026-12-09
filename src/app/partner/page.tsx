@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
 /**
- * PTN-L: partners now search and book on the landing (`${LANDING_BASE_URL}/doi-tac`). The portal home is
- * "Yêu cầu & Đơn của tôi"; old links to /partner (and "Gửi lại" prefills) land there.
+ * PTN-P: partners book (hold → pay) on the landing; the Admin partner portal is "Thu nhập" only. Old links to
+ * /partner land there.
  */
 export default function PartnerHomePage() {
-  redirect("/partner/requests");
+  redirect("/partner/income");
 }

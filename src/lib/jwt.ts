@@ -8,6 +8,8 @@ export interface StaffJwtPayload {
   phone: string;
   fullName: string;
   role: "receptionist" | "manager" | "partner" | "housekeeping";
+  /** PTN-P: staff.session_epoch at login. Portal (partner) routes compare it with the row: logout / lock bump it. */
+  epoch?: number;
   iat?: number;
   exp?: number;
 }

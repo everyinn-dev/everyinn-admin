@@ -13,11 +13,14 @@
  *     --out .backfill/upsert-staff.sql
  *
  * Partners (PTN-L): log in with their PHONE + password (Admin portal and the landing /doi-tac), so create them with
- * `--phone` — it is stored normalized ("+84 90…" / "8490…" → "090…"), the same form the login route and
- * POST /api/partner/phone-check look up:
+ * `--phone` — it is stored normalized ("+84 90…" / "8490…" → "090…"), the same form the login route looks up:
  *   node scripts/upsert-staff.mjs --phone 0909000009 --name "Đối tác A" --role partner --password '<password>' --out .backfill/partner-a.sql
  * `--login <name>` (a login name such as manor_partner) is LEGACY: such an account cannot be recognised by phone
  * on the landing.
+ *
+ * Lock an account with `--inactive`. PTN-P: every upsert of an existing account (lock, new password, role change)
+ * bumps `staff.session_epoch`, so all its open sessions (Admin, landing partner pages) end at once. Needs admin-db
+ * migration 0004 (prod: ops/partner_security_prod.sql).
  *
  * You may also pass the password via the `STAFF_PASSWORD` environment variable.
  *
@@ -99,6 +102,8 @@ export function buildUpsertStaffSql({
     "  full_name = excluded.full_name,",
     "  role = excluded.role,",
     "  is_active = excluded.is_active,",
+    // PTN-P: re-saving or locking (--inactive) an account kills every JWT it holds (admin-db 0004 session_epoch)
+    "  session_epoch = staff.session_epoch + 1,",
     "  updated_at = datetime('now');",
     "",
   ].join("\n");

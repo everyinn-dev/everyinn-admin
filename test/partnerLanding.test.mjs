@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { homePathFor } from "../src/lib/rbac.ts";
-import { normalizeVnPhone, phoneCheck, safeEqual } from "../src/lib/partnerPhone.ts";
+import { normalizeVnPhone } from "../src/lib/partnerPhone.ts";
 import { addMonths, defaultIncomeRange, incomeRangeError, monthSpan, recentMonths, vnMonthOf } from "../src/lib/partnerIncome.ts";
 import { BffInputError, incomeQuery } from "../src/lib/partnerBff.ts";
 import { hasServiceFee, holdStateLabel } from "../src/lib/partnerRequests.ts";
@@ -31,95 +30,6 @@ test("normalizeVnPhone: digits only, 84 → 0, 9–11 digits", () => {
   }
 });
 
-test("safeEqual compares by content, any length", async () => {
-  assert.equal(await safeEqual("s3cret-value", "s3cret-value"), true);
-  assert.equal(await safeEqual("s3cret-value", "s3cret-valuE"), false);
-  assert.equal(await safeEqual("", "x"), false);
-  assert.equal(await safeEqual("short", "a-much-longer-secret"), false);
-});
-
-// ── POST /api/partner/phone-check ──────────────────────────────────────────
-function fakeDb(rows) {
-  const calls = [];
-  return {
-    calls,
-    prepare(sql) {
-      return {
-        bind(...values) {
-          calls.push({ sql, values });
-          return { first: async () => rows.find((r) => r.phone === values[0]) ?? null };
-        },
-      };
-    },
-  };
-}
-
-const STAFF = [
-  { phone: "0909000009", role: "partner", is_active: 1 },
-  { phone: "0909000010", role: "partner", is_active: 0 },
-  { phone: "0909000001", role: "receptionist", is_active: 1 },
-  { phone: "0909000002", role: "manager", is_active: 1 },
-];
-
-const check = (db, over = {}) =>
-  phoneCheck({ secret: "internal-secret-123", header: "internal-secret-123", enabled: () => true, body: () => ({ phone: "0909000009" }), db: () => db, ...over });
-
-test("phone-check: secret unset → 404 and nothing read", async () => {
-  const db = fakeDb(STAFF);
-  let bodyRead = false;
-  for (const secret of [undefined, null, "", "   "]) {
-    const res = await check(db, { secret, body: () => ((bodyRead = true), { phone: "0909000009" }) });
-    assert.equal(res.status, 404);
-    assert.equal("partner" in res.body, false);
-  }
-  assert.equal(bodyRead, false);
-  assert.equal(db.calls.length, 0);
-});
-
-test("phone-check: wrong or missing header → 404 (route not revealed), no D1 read", async () => {
-  const db = fakeDb(STAFF);
-  for (const header of [null, undefined, "", "internal-secret-12", "internal-secret-1234", "INTERNAL-SECRET-123"]) {
-    const res = await check(db, { header });
-    assert.equal(res.status, 404, `header ${header}`);
-    assert.deepEqual(res.body, { error: "Not Found", code: "NOT_FOUND" });
-  }
-  assert.equal(db.calls.length, 0);
-});
-
-test("phone-check: portal off → 404", async () => {
-  const res = await check(fakeDb(STAFF), { enabled: async () => false });
-  assert.equal(res.status, 404);
-});
-
-test("phone-check: right secret → partner true only for an active partner row", async () => {
-  const db = fakeDb(STAFF);
-  const ask = async (phone) => (await check(db, { body: () => ({ phone }) })).body;
-  assert.deepEqual(await ask("0909000009"), { partner: true });
-  assert.deepEqual(await ask("+84 909 000 009"), { partner: true }); // normalized before lookup
-  assert.deepEqual(await ask("0909000010"), { partner: false }); // inactive partner
-  assert.deepEqual(await ask("0909000001"), { partner: false }); // receptionist
-  assert.deepEqual(await ask("0909000002"), { partner: false }); // manager
-  assert.deepEqual(await ask("0909999999"), { partner: false }); // unknown
-  assert.ok(db.calls.every((c) => /FROM staff WHERE phone = \? LIMIT 1/.test(c.sql) && !/SELECT \*/.test(c.sql)));
-  assert.equal(db.calls[1].values[0], "0909000009");
-});
-
-test("phone-check: invalid phone / body → 400 after the secret matched", async () => {
-  for (const body of [{ phone: "123" }, { phone: "abc" }, {}, null, "0909000009"]) {
-    const res = await check(fakeDb(STAFF), { body: () => body });
-    assert.equal(res.status, 400);
-    assert.equal(res.body.code, "VALIDATION_FAILED");
-  }
-});
-
-test("phone-check route: secret from env, header x-ei-internal, never logs the phone", () => {
-  const route = src("app/api/partner/phone-check/route.ts");
-  assert.match(route, /PARTNER_INTERNAL_SECRET/);
-  assert.match(route, /x-ei-internal/);
-  assert.doesNotMatch(route, /console\.\w+\([^\n]*\bphone\b/);
-});
-
-// ── months ────────────────────────────────────────────────────────────────
 test("income months: VN month, default last 3 months, ≤ 12 months span", () => {
   // 2026-11-30T18:00Z is already 01/12/2026 in Vietnam
   assert.equal(vnMonthOf(Date.parse("2026-11-30T18:00:00Z")), "2026-12");
@@ -154,23 +64,7 @@ test("income query (BFF): defaults, validation → BffInputError, never a partne
 });
 
 // ── routing / UI helpers ─────────────────────────────────────────────────────
-test("homePathFor(partner) is the requests page; /partner redirects there", () => {
-  assert.equal(homePathFor("partner"), "/partner/requests");
-  assert.equal(homePathFor("manager"), "/dashboard");
-  assert.match(src("app/partner/page.tsx"), /redirect\("\/partner\/requests"\)/);
-  const shell = src("components/partner/PartnerShell.tsx");
-  assert.match(shell, /Yêu cầu & Đơn của tôi/);
-  assert.match(shell, /"\/partner\/income"/);
-  assert.match(shell, /Đặt phòng mới ↗/);
-  assert.match(shell, /\/doi-tac/);
-  assert.doesNotMatch(shell, /Kiểm tra phòng trống/);
-});
-
-test("/api/partner/me: partner.portal gate (fresh), returns id, name, phone", () => {
-  const route = src("app/api/partner/me/route.ts");
-  assert.match(route, /guarded\("partner\.portal"/);
-  assert.match(route, /id: principal\.id, name: principal\.full_name, phone: principal\.phone/);
-});
+// PTN-P: home = /partner/income, /api/partner/me shape and the phone-check removal → test/partnerSecurity.test.mjs
 
 test("holdStateLabel: active → until HH:MM (VN), released → 'Đã thả giữ phòng', null → nothing", () => {
   const now = Date.parse("2026-12-07T03:00:00Z"); // 10:00 VN

@@ -23,6 +23,20 @@ export interface CommissionRow extends CommissionMoney {
   month: string;
 }
 
+/**
+ * PTN-P one booking of the report (when Core sends `items`). Bookings a partner held and paid itself (source 'hold')
+ * have no request: `requestRef` null → the booking code is shown instead.
+ */
+export interface CommissionItem {
+  source?: "request" | "hold" | string;
+  bookingCode?: string | null;
+  requestRef?: string | null;
+  checkinAt?: string | null;
+  guestTotal: number;
+  commission: number;
+  commissionStatus?: "provisional" | "earned" | "void" | string;
+}
+
 export interface CommissionReport {
   from: string;
   to: string;
@@ -30,6 +44,13 @@ export interface CommissionReport {
   computedAt: string;
   rows: CommissionRow[];
   totals: CommissionMoney;
+  /** PTN-P (optional): per-booking lines */
+  items?: CommissionItem[];
+}
+
+/** The reference shown for a report line: the request code, else (source 'hold') the booking code. */
+export function commissionItemRef(item: Pick<CommissionItem, "requestRef" | "bookingCode">): string {
+  return item.requestRef || item.bookingCode || "—";
 }
 
 export const isMonth = (v: unknown): v is string => typeof v === "string" && MONTH_RE.test(v);

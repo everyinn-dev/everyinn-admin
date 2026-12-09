@@ -3,11 +3,14 @@
 /**
  * PTN-L partner "Thu nhập": month range (default the last 3 months, ≤ 12) → GET /api/partner/commissions (Booking
  * Core report forced to my own partner id) → summary cards + one row per check-in month. Numbers come from Core,
- * never computed here; rows are only summed per month in case Core ever splits a month.
+ * never computed here; rows are only summed per month in case Core ever splits a month. PTN-P: when Core sends
+ * per-booking `items`, a "Chi tiết đơn" table lists them — a booking the partner held and paid itself has no request
+ * code, so its booking code is shown.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import {
+  commissionItemRef,
   defaultIncomeRange,
   incomeRangeError,
   monthLabel,
@@ -37,6 +40,8 @@ function sumByMonth(report: CommissionReport | null): (CommissionMoney & { month
 }
 
 const money = (v: number) => (v === 0 ? "—" : formatVnd(v));
+
+const ITEM_TONE: Record<string, string> = { provisional: "text-amber-700", earned: "text-emerald-700", void: "text-slate-400 line-through" };
 
 export const PartnerIncomeView: React.FC = () => {
   const { onUnauthorized } = usePartnerPortal();
@@ -89,6 +94,7 @@ export const PartnerIncomeView: React.FC = () => {
 
   const t = report?.totals ?? null;
   const rows = sumByMonth(report);
+  const items = report?.items ?? [];
   const cards: { label: string; value: string; tone: string }[] = t
     ? [
         { label: "Số đơn", value: String(t.bookings), tone: "text-slate-900" },
@@ -184,6 +190,31 @@ export const PartnerIncomeView: React.FC = () => {
                       <td className="px-3 py-2 text-right font-bold text-amber-700">{money(r.commission.provisional)}</td>
                       <td className="px-3 py-2 text-right font-bold text-emerald-700">{money(r.commission.earned)}</td>
                       <td className="px-3 py-2 text-right text-slate-400 line-through">{money(r.commission.void)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {items.length > 0 && (
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-x-auto">
+              <p className="px-3 pt-3 text-xs font-bold text-slate-500 uppercase tracking-wide">Chi tiết đơn</p>
+              <table className="min-w-full text-xs sm:text-sm">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[10px] sm:text-[11px]">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Mã</th>
+                    <th className="px-3 py-2 text-left">Nhận phòng</th>
+                    <th className="px-3 py-2 text-right">Khách trả</th>
+                    <th className="px-3 py-2 text-right">Hoa hồng</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 tabular-nums">
+                  {items.map((it, i) => (
+                    <tr key={`${commissionItemRef(it)}-${i}`}>
+                      <td className="px-3 py-2 font-mono font-bold text-slate-800">{commissionItemRef(it)}</td>
+                      <td className="px-3 py-2 text-slate-600">{it.checkinAt ? formatVnLong(it.checkinAt) : "—"}</td>
+                      <td className="px-3 py-2 text-right font-semibold">{money(it.guestTotal)}</td>
+                      <td className={`px-3 py-2 text-right font-bold ${ITEM_TONE[it.commissionStatus ?? ""] ?? "text-slate-800"}`}>{money(it.commission)}</td>
                     </tr>
                   ))}
                 </tbody>

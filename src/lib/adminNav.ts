@@ -4,6 +4,13 @@
  */
 export const AI_MENU_PATHS = ["/agent-inbox", "/agent-config"] as const;
 
+/**
+ * PTN-P: partners no longer send requests without payment (they hold + pay on the landing), so the manager-side
+ * partner request queue is legacy: its entry points (Topbar bell, popup, "/bookings" partner tab) are hidden.
+ * The /partner-requests page and its components stay (reachable by URL) until the queue is retired for good.
+ */
+export const LEGACY_PARTNER_REQUESTS_NAV = false;
+
 export interface NavVisibilityContext {
   isManager: boolean;
   aiNavEnabled: boolean;
