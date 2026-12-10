@@ -118,18 +118,91 @@ export interface SearchResult {
   rooms: SearchRoom[];
 }
 
-export type SessionStatus = "holding" | "awaiting_payment" | "payment_claimed" | "underpaid" | "confirming" | "confirmed" | "expired" | "cancelled" | "late_payment" | "conflict" | "request_submitted";
+export type SessionStatus =
+  | "holding"
+  | "awaiting_payment"
+  | "payment_claimed"
+  | "underpaid"
+  | "price_requested"
+  | "confirming"
+  | "confirmed"
+  | "expired"
+  | "cancelled"
+  | "late_payment"
+  | "conflict";
 
-/** PTN-L: a partner (sales agent) session on the landing — no QR payment; it ends by sending a booking request. */
-export interface PartnerRequestView {
-  id: string;
+/** PTN-P: one line of a partner bill (Core numbers only — agent-core sums, never prices). */
+export interface PartnerBillLine {
+  code: string;
+  label: string;
+  amount: number;
+}
+
+/** PTN-P: the partner's detailed bill (agent-landing PartnerBill). `total` = what the partner pays now. */
+export interface PartnerBill {
+  segments: {
+    roomId: string;
+    roomLabel: string;
+    bookingType: string;
+    checkinAt: string;
+    checkoutAt: string;
+    listPrice: number;
+    lines: PartnerBillLine[];
+    promotion: { name: string; discount: number } | null;
+    total: number;
+  }[];
+  listTotal: number;
+  promotionDiscount: number;
+  promotions: { name: string; discount: number }[];
+  surcharges: { label: string; amount: number }[];
+  systemTotal: number;
+  total: number;
+  /** the owner-approved price ("Request giá khác"), else null */
+  priceOverride: { price: number; systemTotal: number } | null;
+}
+
+/** PTN-P "Request giá khác": one per session; approve → payment at the new price, reject → cancelled. */
+export interface PriceRequestView {
+  status: "pending" | "approved" | "rejected" | "expired" | "cancelled";
+  proposedPrice: number;
+  proposedCommission: number;
+  systemTotal: number;
+  reason: string | null;
+  expiresAt: string;
+}
+
+/** PTN-P "Đơn của tôi" row (GET /partner/sessions). */
+export interface PartnerSessionSummary {
+  token: string;
   ref: string;
-  status: "pending" | "reviewing" | "approved" | "rejected" | "cancelled" | "expired";
-  holdUntil: string | null;
-  holdActive: boolean;
-  rejectReason: string | null;
-  bookingCodes: string[];
-  version: number;
+  status: SessionStatus | (string & {});
+  statusLabel: string;
+  room: { id: string; label: string | null };
+  bookingType: string;
+  checkinAt: string;
+  checkoutAt: string;
+  segments: number;
+  guestName: string | null;
+  amountDue: number;
+  paidAmount: number;
+  bookingId: string | null;
+  expiresAt: string;
+  updatedAt: string;
+}
+
+/** PTN-P /nhan-phong/<key>: guide + codes only (never prices / commission). */
+export interface CheckinKeyView {
+  booking: { code: string; roomLabel: string; checkinAt: string; checkoutAt: string; status: string };
+  guide: {
+    step1MainText: string;
+    step1GoogleMapsUrl: string | null;
+    step2Images: { checkinImageUrl: string | null; checkinImageAlt: string; checkoutImageUrl: string | null; checkoutImageAlt: string };
+    step3TaxiText: string | null;
+    step3TaxiDropoffAddress: string | null;
+    step4Video: { videoUrl: string | null; posterUrl: string | null; caption: string };
+  };
+  codes: { gateCode: string; lockboxCode: string; wifiName: string | null; wifiPassword: string | null } | null;
+  codesVisibleFrom: string;
 }
 
 export interface SessionView {
@@ -157,13 +230,19 @@ export interface SessionView {
   guest: { name: string | null; phoneMasked: string | null; phone?: string | null; zalo?: string | null; instagram: string | null; facebook: string | null; note: string | null } | null;
   payment: { bankId: string | null; account: string | null; holderName: string | null; amount: number; reference: string; qrUrl: string | null } | null;
   bookingId: string | null;
-  can: { editGuest: boolean; claimPaid: boolean; cancel: boolean };
-  /** PTN-L (optional: older agent-core omits them) */
+  /** requestPrice: PTN-P partner sessions only ("Request giá khác" allowed now) */
+  can: { editGuest: boolean; claimPaid: boolean; cancel: boolean; requestPrice?: boolean };
+  /** PTN-L/PTN-P (optional: older agent-core omits them) */
   audience?: "guest" | "partner";
-  partner?: { name: string } | null;
+  partner?: { id?: number; name: string | null } | null;
   partnerPricing?: { listPrice: number; promotionDiscount: number; guestTotal: number; commission: number; commissionBps: number } | null;
-  segments?: { roomId: string; roomName: string; checkinAt: string; checkoutAt: string; price: number }[] | null;
-  request?: PartnerRequestView | null;
+  segments?: { roomId: string; roomName: string | null; checkinAt: string; checkoutAt: string; price: number }[] | null;
+  /** PTN-P partner sessions only (absent for guests) */
+  bill?: PartnerBill | null;
+  commission?: { bps: number; amount: number; note: string };
+  priceRequest?: PriceRequestView | null;
+  /** `/nhan-phong/<key>` once confirmed (the owning partner only), else null */
+  checkinLink?: string | null;
   /** JRN-1 trace id of this booking attempt */
   journeyId?: string | null;
   timeline: { event: string; label: string; at: string }[];
@@ -176,5 +255,5 @@ export interface Preview {
   vouchers: { id: string; codeMasked: string; value: number; label: string; expiresAt: string; code?: string | null }[];
 }
 
-export const LIVE_STATUSES: SessionStatus[] = ["holding", "awaiting_payment", "payment_claimed", "underpaid"];
+export const LIVE_STATUSES: SessionStatus[] = ["holding", "awaiting_payment", "payment_claimed", "underpaid", "price_requested"];
 export const TIER_LABEL: Record<string, string> = { not_member: "Khách mới", bronze: "Hội viên Đồng", silver: "Hội viên Bạc", gold: "Hội viên Vàng" };
