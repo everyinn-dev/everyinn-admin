@@ -1,11 +1,36 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useToast } from "../ui/Toast";
 import { apiFetch } from "@/lib/apiClient";
 import { notifyDataChanged } from "@/lib/syncEvents";
 import { useModalSlot } from "@/lib/useModalSlot";
+import { useAdminStaff } from "@/components/layout/AdminShell";
+import {
+  LEGACY_DEPOSIT_SNOOZE_KEY,
+  depositSnoozeKey,
+  makeDepositSnooze,
+  parseDepositSnooze,
+  shouldShowDepositReminder,
+} from "@/lib/depositReminderSnooze";
+
+function readSnooze(key: string) {
+  try {
+    return parseDepositSnooze(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeSnooze(key: string, value: ReturnType<typeof makeDepositSnooze>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    localStorage.removeItem(LEGACY_DEPOSIT_SNOOZE_KEY);
+  } catch {
+    /* private mode: the popup just shows again on the next page */
+  }
+}
 
 interface DepositReminderItem {
   id: string;
@@ -34,8 +59,11 @@ export const DepositReminderModal: React.FC = () => {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
+  const staffId = useAdminStaff()?.id;
+  const snoozeKey = depositSnoozeKey(staffId);
 
   const [reminders, setReminders] = useState<DepositReminderItem[]>([]);
+  const remindersRef = useRef<DepositReminderItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [markingIds, setMarkingIds] = useState<Record<string, boolean>>({});
   // PTN-5: one global popup at a time (waits while the partner-request popup holds the screen, and vice versa)
@@ -47,33 +75,30 @@ export const DepositReminderModal: React.FC = () => {
   const checkReminders = useCallback(async () => {
     // Don't pop up on login page
     if (pathname === "/login") return;
-
-    // Check snooze in localStorage
-    const snoozedUntilStr = localStorage.getItem("deposit_reminder_snoozed_until");
-    if (snoozedUntilStr) {
-      const snoozedUntil = parseInt(snoozedUntilStr, 10);
-      if (!isNaN(snoozedUntil) && Date.now() < snoozedUntil) {
-        return; // Still in snooze period
-      }
-    }
+    // Wait for the staff identity so the snooze is read from this staff member's key
+    if (staffId === null || staffId === undefined) return;
 
     try {
       const res = await apiFetch("/api/bookings/deposit-reminders");
-      if (res.status === 304) return;
-      if (!res.ok) return;
-
-      const data = (await res.json()) as any;
-      if (data && Array.isArray(data.reminders) && data.reminders.length > 0) {
-        setReminders(data.reminders);
-        setIsOpen(true);
+      let list: DepositReminderItem[];
+      if (res.status === 304) {
+        list = remindersRef.current; // unchanged list: still re-check whether the snooze has run out
       } else {
-        setReminders([]);
-        setIsOpen(false);
+        if (!res.ok) return;
+        const data = (await res.json()) as any;
+        list = data && Array.isArray(data.reminders) ? data.reminders : [];
+        remindersRef.current = list;
+        setReminders(list);
       }
+      // Snooze persists per staff in localStorage (survives navigation/reload); a booking not in the
+      // snoozed set still brings the popup back.
+      setIsOpen(
+        shouldShowDepositReminder({ ids: list.map((r) => r.id), snooze: readSnooze(snoozeKey), now: Date.now() }),
+      );
     } catch {
       // Silently ignore network hiccup during background polling
     }
-  }, [pathname]);
+  }, [pathname, staffId, snoozeKey]);
 
   // 1. Initial check & interval polling
   useEffect(() => {
@@ -133,6 +158,7 @@ export const DepositReminderModal: React.FC = () => {
 
       // Remove from active modal list
       const remaining = reminders.filter((r) => r.id !== bookingId);
+      remindersRef.current = remaining;
       setReminders(remaining);
       if (remaining.length === 0) {
         setIsOpen(false);
@@ -147,10 +173,13 @@ export const DepositReminderModal: React.FC = () => {
   };
 
   // Snooze handlers
-  const handleSnooze = (minutes: number) => {
-    const snoozedUntil = Date.now() + minutes * 60 * 1000;
-    localStorage.setItem("deposit_reminder_snoozed_until", snoozedUntil.toString());
+  const snoozeCurrent = (minutes: number) => {
+    writeSnooze(snoozeKey, makeDepositSnooze(reminders.map((r) => r.id), minutes, Date.now()));
     setIsOpen(false);
+  };
+
+  const handleSnooze = (minutes: number) => {
+    snoozeCurrent(minutes);
     toast.info(
       `Hệ thống sẽ nhắc lại sau ${minutes} phút.`,
       "Đã tạm hoãn nhắc nhở"
@@ -284,7 +313,8 @@ export const DepositReminderModal: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      setIsOpen(false);
+                      // going to collect: don't re-pop on the bookings page right away
+                      snoozeCurrent(15);
                       router.push(`/bookings?search=${encodeURIComponent(item.id)}&autoOpen=true`);
                     }}
                     className="flex-1 py-1.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-xs cursor-pointer"
