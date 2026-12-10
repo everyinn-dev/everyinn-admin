@@ -69,6 +69,9 @@ export function useLongPoll<T extends { version: number }>(opts: {
           backoff = 4_000;
         } catch {
           if (stop) return;
+          // our own abort (the tab was hidden) is not a network problem: no "Mất kết nối" banner, no backoff —
+          // the loop parks until the tab is visible again and then re-checks at once (UAT 10/12)
+          if (ctrl.signal.aborted) continue;
           setOnline(false);
           await sleep(backoff);
           backoff = Math.min(30_000, backoff * 2);

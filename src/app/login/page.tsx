@@ -136,19 +136,6 @@ function LoginForm() {
             Đăng Nhập Hệ Thống
           </Button>
         </form>
-
-        {/* Quick test credentials reminder */}
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 space-y-1">
-          <div className="font-semibold text-slate-700">Tài khoản mặc định:</div>
-          <div className="flex justify-between">
-            <span>Quản lý: <strong className="text-emerald-700 font-mono">0901234567</strong></span>
-            <span>MK: <strong className="text-slate-800 font-mono">everyinn2024</strong></span>
-          </div>
-          <div className="flex justify-between">
-            <span>Lễ tân: <strong className="text-sky-700 font-mono">0909998888</strong></span>
-            <span>MK: <strong className="text-slate-800 font-mono">everyinn2024</strong></span>
-          </div>
-        </div>
       </div>
 
       {/* Footer */}
