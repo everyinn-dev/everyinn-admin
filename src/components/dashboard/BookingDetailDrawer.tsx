@@ -18,6 +18,7 @@ import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
 import { PartnerSourceCard } from "@/components/partnerRequests/PartnerSourceCard";
 import { HousekeeperAssignCard } from "@/components/housekeeping/HousekeeperAssignCard";
 import { can } from "@/lib/rbac";
+import { LEGACY_PARTNER_REQUESTS_NAV } from "@/lib/adminNav";
 import { journeyHref } from "@/lib/journeys";
 import Link from "next/link";
 import { balanceOf } from "@/lib/ledger";
@@ -404,8 +405,9 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
               {/* PTN-3 Nguồn bán: partner, YC code, segment, service fee; commission for managers */}
               <PartnerSourceCard
                 partner={currentBooking.partner}
+                channel={currentBooking.channel}
                 canCommission={can(staffRole, "partner_commission.view")}
-                canOpenRequest={can(staffRole, "partner_requests.view")}
+                canOpenRequest={LEGACY_PARTNER_REQUESTS_NAV && can(staffRole, "partner_requests.view")}
               />
 
               {/* HK-1 Người dọn: staff see the hourly housekeeper; managers assign one */}

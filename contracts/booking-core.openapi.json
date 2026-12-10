@@ -14,7 +14,7 @@
   "x-roles-legend": {
     "housekeeping": "Hourly housekeeper logged into Admin (HK-1). Accepted only from admin-bff; reads only its own cleanings / extra hours / pay (forced by X-EI-Actor-Id), never guest names, phones or door codes.",
     "default": "x-roles absent = staff only [manager, receptionist] (PTN-1 default-deny). A role not listed gets 403 FORBIDDEN_ROLE.",
-    "partner": "Sales partner (PTN-1; PTN-L: also on the landing). Accepted from admin-bff, landing-bff and agent-core; X-EI-Actor-Id is the partner account id. Sees the web price (public promotions applied, no service fee since PTN-L) + partnerPricing, never guest PII, private promotions, vouchers or custom prices. Holds / requests / journeys of another partner → 404."
+    "partner": "Sales partner (PTN-1; PTN-L: also on the landing). Accepted from admin-bff, landing-bff and agent-core; X-EI-Actor-Id is the partner account id. Sees the web price (public promotions applied, no service fee since PTN-L) + partnerPricing, never guest PII, private promotions, vouchers or custom prices. Holds / requests / journeys of another partner → 404. PTN-P: from ANY caller the partner role also needs X-EI-Partner-Assertion (Admin-signed HMAC token, pid = X-EI-Actor-Id, ≤ 120 s; the verified name replaces X-EI-Actor-Name); missing / invalid / expired / other pid → 401 PARTNER_ASSERTION_INVALID (no reason given) + a PARTNER_AUTH_FAILED security audit row. A partner may never confirm a hold or override a price (403)."
   },
   "components": {
     "parameters": {
@@ -22,6 +22,7 @@
       "ActorId": { "name": "X-EI-Actor-Id", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^\\d{1,12}$" } },
       "ActorRole": { "name": "X-EI-Actor-Role", "in": "header", "required": true, "schema": { "enum": ["manager", "receptionist", "partner", "housekeeping"] } },
       "ActorName": { "name": "X-EI-Actor-Name", "in": "header", "required": false, "schema": { "type": "string", "description": "encodeURIComponent(display name)" } },
+      "PartnerAssertion": { "name": "X-EI-Partner-Assertion", "in": "header", "required": false, "schema": { "type": "string", "pattern": "^v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", "maxLength": 2048 }, "description": "PTN-P: required whenever X-EI-Actor-Role = partner. v1.<base64url(JSON {v:1,pid,name,epoch,iat,exp,aud:'ei-core'})>.<base64url(HMAC-SHA256(PARTNER_ASSERTION_KEY, 'v1.' + payload))>, exp = iat + 120. Rejected: wrong prefix, bad signature, invalid JSON, aud ≠ ei-core, exp < now − 5 s, iat > now + 30 s, pid ≠ X-EI-Actor-Id → 401 PARTNER_ASSERTION_INVALID." },
       "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{8,128}$" }, "description": "Scope = operation:caller:actor. Same key + same body → replay (200, replayed=true); same key + different body → 409 IDEMPOTENCY_KEY_REUSED. TTL 7 days." },
       "BookingId": { "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,64}$" } },
       "HoldId": { "name": "holdId", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{3,80}$" } },
@@ -265,6 +266,7 @@
           "channel": { "$ref": "#/components/schemas/SessionChannel" },
           "sessionId": { "$ref": "#/components/schemas/NullableString" },
           "partnerId": { "type": ["integer", "null"], "description": "PTN-L: the partner account that holds the room (null = staff / web / AI hold)" },
+          "priceOverride": { "type": ["object", "null"], "description": "PTN-P: owner-approved guest price of a partner hold (POST /holds/{holdId}/price-override). Set → payableAmount = price, the stay is locked (PATCH of room / times / type → 409 PRICE_LOCKED) and confirm charges exactly this price.", "additionalProperties": false, "required": ["price", "systemTotal", "byName", "reason", "at"], "properties": { "price": { "$ref": "#/components/schemas/Vnd" }, "systemTotal": { "$ref": "#/components/schemas/Vnd" }, "byName": { "type": ["string", "null"] }, "reason": { "type": ["string", "null"] }, "at": { "$ref": "#/components/schemas/Instant" } } },
           "journeyId": { "type": ["string", "null"], "description": "JRN-1: journey (trace id) linked to this hold; send it back as X-EI-Journey-Id / to POST /journeys/{journeyId}/steps" }
         }
       },
@@ -328,7 +330,7 @@
           "seq": { "type": "integer", "minimum": 1 },
           "at": { "$ref": "#/components/schemas/Instant" },
           "service": { "enum": ["landing", "admin", "agent", "core", "telegram", "bank"] },
-          "step": { "type": "string", "description": "HOLD_CREATED, HOLD_EXTENDED, HOLD_RELEASED, HOLD_EXPIRED, GUEST_INFO_SAVED, PRICE_QUOTED, PRICE_CHANGED, PAYMENT_QR_ISSUED, PAYMENT_CLAIMED, PAYMENT_RECEIVED, PAYMENT_SHORT, REQUEST_SUBMITTED, REQUEST_REVIEWING, REQUEST_EDITED, OWNER_APPROVED, OWNER_REJECTED, REQUEST_CANCELLED, REQUEST_EXPIRED, BOOKING_CREATED, BOOKING_CONFIRMED, BOOKING_CANCELLED, TELEGRAM_SENT, TELEGRAM_FAILED, CONFLICT, ERROR" },
+          "step": { "type": "string", "description": "HOLD_CREATED, HOLD_EXTENDED, HOLD_RELEASED, HOLD_EXPIRED, GUEST_INFO_SAVED, PRICE_QUOTED, PRICE_CHANGED, PAYMENT_QR_ISSUED, PAYMENT_CLAIMED, PAYMENT_RECEIVED, PAYMENT_SHORT, REQUEST_SUBMITTED, REQUEST_REVIEWING, REQUEST_EDITED, OWNER_APPROVED, OWNER_REJECTED, REQUEST_CANCELLED, REQUEST_EXPIRED, BOOKING_CREATED, BOOKING_CONFIRMED, BOOKING_CANCELLED, PRICE_REQUESTED, PRICE_APPROVED, PRICE_REJECTED, PRICE_EXPIRED, CHECKIN_LINK_ISSUED, PARTNER_AUTH_FAILED (PTN-P), TELEGRAM_SENT, TELEGRAM_FAILED, CONFLICT, ERROR" },
           "label": { "type": "string", "description": "Vietnamese label" },
           "status": { "enum": ["ok", "error", "info"] },
           "actor": { "type": "object", "additionalProperties": false, "required": ["type", "id", "name"], "properties": { "type": { "type": ["string", "null"] }, "id": { "type": ["string", "null"] }, "name": { "type": ["string", "null"] } } },
@@ -1392,6 +1394,8 @@
           "name",
           "requestId",
           "requestRef",
+          "source",
+          "holdId",
           "segmentIndex",
           "segmentCount",
           "listPrice",
@@ -1413,6 +1417,16 @@
             "$ref": "#/components/schemas/NullableString"
           },
           "requestRef": {
+            "$ref": "#/components/schemas/NullableString"
+          },
+          "source": {
+            "enum": [
+              "request",
+              "hold"
+            ],
+            "description": "PTN-P: request = approved partner request (requestId / requestRef set); hold = partner paid a hold on the landing (holdId set, requestId / requestRef null)"
+          },
+          "holdId": {
             "$ref": "#/components/schemas/NullableString"
           },
           "segmentIndex": {
@@ -1450,7 +1464,7 @@
             "description": "provisional = not checked out yet; earned = confirmed and check-out passed; void = cancelled / no-show"
           }
         },
-        "description": "PTN-3: sold through a partner — money snapshot at approval; null for direct bookings. Admin shows commission to managers only."
+        "description": "PTN-3: sold through a partner — money snapshot at approval (PTN-P: or at confirm of a partner hold); null for direct bookings. Admin shows commission to managers only."
       },
       "HousekeeperRef": {"type":["object","null"],"additionalProperties":false,"required":["id","name"],"description":"HK-1: the hourly housekeeper assigned to clean the booking (null = nobody)","properties":{"id":{"type":"integer"},"name":{"$ref":"#/components/schemas/NullableString"}}},
       "HousekeepingCleaning": {"type":"object","additionalProperties":false,"required":["bookingId","room","bookingType","checkinAt","checkoutAt","cleanStartAt","cleanEndAt","cleaningDate","bookingStatus","state","minutes","numGuests","guestName","housekeeper","assignmentVersion"],"properties":{"bookingId":{"type":"string"},"room":{"type":"object","additionalProperties":false,"required":["id","name","roomNumber","roomClass","propertyId","propertyName"],"properties":{"id":{"type":"string"},"name":{"$ref":"#/components/schemas/NullableString"},"roomNumber":{"$ref":"#/components/schemas/NullableString"},"roomClass":{"$ref":"#/components/schemas/NullableString"},"propertyId":{"$ref":"#/components/schemas/NullableString"},"propertyName":{"$ref":"#/components/schemas/NullableString"}}},"bookingType":{"type":"string"},"checkinAt":{"type":"string"},"checkoutAt":{"type":"string"},"cleanStartAt":{"type":"string"},"cleanEndAt":{"type":"string"},"cleaningDate":{"type":"string"},"bookingStatus":{"enum":["pending","confirmed","cancelled","no_show"]},"state":{"enum":["planned","counted","void"]},"minutes":{"type":"integer"},"numGuests":{"type":"integer"},"guestName":{"$ref":"#/components/schemas/NullableString","description":"null for a housekeeper"},"housekeeper":{"$ref":"#/components/schemas/HousekeeperRef"},"assignmentVersion":{"type":"integer","description":"0 = never assigned; send as expectedVersion"},"hourlyRate":{"type":"integer"},"amount":{"type":"integer"}}},
@@ -2074,6 +2088,29 @@
           "totals"
         ],
         "properties": {
+          "items": {
+            "type": "array",
+            "description": "PTN-P: per-booking lines (both sources), newest check-in first, at most 200 per partner × check-in month (rows / totals always count every booking). A partner gets only its own.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["bookingId", "bookingCode", "requestRef", "source", "partnerId", "checkinAt", "checkoutAt", "guestTotal", "commission", "commissionBps", "status"],
+              "properties": {
+                "bookingId": { "type": "string" },
+                "bookingCode": { "type": "string", "description": "EI-… (= bookingId)" },
+                "requestRef": { "$ref": "#/components/schemas/NullableString", "description": "YC-… (null for source hold)" },
+                "source": { "enum": ["request", "hold"] },
+                "partnerId": { "type": "integer" },
+                "checkinAt": { "$ref": "#/components/schemas/Instant" },
+                "checkoutAt": { "$ref": "#/components/schemas/Instant" },
+                "roomLabel": { "$ref": "#/components/schemas/NullableString" },
+                "guestTotal": { "$ref": "#/components/schemas/Vnd" },
+                "commission": { "$ref": "#/components/schemas/Vnd" },
+                "commissionBps": { "type": "integer", "minimum": 0 },
+                "status": { "enum": ["provisional", "earned", "void"], "description": "commission state: provisional = not checked out; earned = confirmed + checked out; void = cancelled / no-show" }
+              }
+            }
+          },
           "from": {
             "type": "string"
           },
@@ -3642,7 +3679,7 @@
           "partner"
         ],
         "x-required-role": "manager",
-        "summary": "PTN-3: partner × check-in month — bookings, list price, service fee, guest total, commission provisional / earned (confirmed + checked out) / void (cancelled, no-show). Money = snapshot at approval. PTN-L: a partner gets only its own rows (partnerId forced to the actor; another partnerId → 404). Receptionist → 403.",
+        "summary": "PTN-3: partner × check-in month — bookings, list price, service fee, guest total, commission provisional / earned (confirmed + checked out) / void (cancelled, no-show). Money = snapshot at approval. PTN-L: a partner gets only its own rows (partnerId forced to the actor; another partnerId → 404). Receptionist → 403. PTN-P: includes bookings of partner holds (source 'hold', requestRef null) and optional `items` (per-booking lines with bookingCode, newest check-in first, ≤ 200 per partner × month).",
         "parameters": [
           {
             "name": "from",
@@ -4524,7 +4561,7 @@
         "x-callers": ["admin-bff", "agent-core"],
         "x-roles": ["manager", "receptionist", "partner"],
         "x-idempotency": "required",
-        "summary": "Create a 15-minute room hold locking occupancy and turnover inventory slots. PTN-L partner: web price (public promotions forced, no customPrice / channel / promotion fields), channel 'partner', partnerId stored, at most 5 live holds per partner (429 PARTNER_HOLD_LIMIT, details.maxLiveHolds). JRN-1: opens (or joins, via X-EI-Journey-Id / the session link) a journey; HOLD_CREATED step; hold.journeyId.",
+        "summary": "Create a 15-minute room hold locking occupancy and turnover inventory slots. PTN-L partner: web price (public promotions forced, no customPrice / channel / promotion fields), channel 'partner', partnerId stored, at most 5 live holds per partner (429 PARTNER_HOLD_LIMIT, details.maxLiveHolds). JRN-1: opens (or joins, via X-EI-Journey-Id / the session link) a journey; HOLD_CREATED step; hold.journeyId. PTN-P: agent-core with a staff / system actor may pass partnerId + partnerName (re-hold of a late-paid partner session: channel 'partner', attribution on confirm, no live-hold limit); ignored from any other caller / actor.",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/JourneyHeader" }],
         "requestBody": {
           "required": true,
@@ -4544,7 +4581,9 @@
                   "customPrice": { "type": "integer" },
                   "ttlSeconds": { "type": "integer" },
                   "channel": { "enum": ["web", "admin", "chat"] },
-                  "sessionId": { "type": "string", "description": "agent-core booking session id (agent-core only); such holds are SESSION_MANAGED" }
+                  "sessionId": { "type": "string", "description": "agent-core booking session id (agent-core only); such holds are SESSION_MANAGED" },
+                  "partnerId": { "type": "integer", "minimum": 1, "description": "PTN-P: agent-core + staff/system actor only (else ignored) — the partner of the session being re-held" },
+                  "partnerName": { "type": "string", "maxLength": 120, "description": "PTN-P: with partnerId — the partner's display name (attribution snapshot)" }
                 }
               }
             }
@@ -4573,7 +4612,7 @@
         "operationId": "updateHoldDraft",
         "x-callers": ["admin-bff", "agent-core"],
         "x-roles": ["manager", "receptionist", "partner"],
-        "summary": "Validate and save guest & payment draft onto the active hold (transitions to awaiting_payment without resetting timer). Partner (own holds only): promotion / voucher / deposit fields are ignored, the best public promotion applies.",
+        "summary": "Validate and save guest & payment draft onto the active hold (transitions to awaiting_payment without resetting timer). Partner (own holds only): promotion / voucher / deposit fields are ignored, the best public promotion applies. PTN-P: after a price override, any stay field (roomId, checkinAt, checkoutAt, bookingType, segments, earlyCheckinHours, lateCheckoutHours, customPrice, propertyId) → 409 PRICE_LOCKED (details.fields); guest info stays editable and payableAmount stays the approved price; an override committed concurrently → 409 VERSION_CONFLICT.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4654,7 +4693,7 @@
         "operationId": "confirmHold",
         "x-callers": ["admin-bff", "agent-core"],
         "x-idempotency": "required",
-        "summary": "Atomically convert an active hold into a confirmed booking with financial ledger entry and CDP accrual. JRN-1: BOOKING_CREATED + BOOKING_CONFIRMED steps on the hold's journey (succeeded).",
+        "summary": "Atomically convert an active hold into a confirmed booking with financial ledger entry and CDP accrual. JRN-1: BOOKING_CREATED + BOOKING_CONFIRMED steps on the hold's journey (succeeded). PTN-P: a partner hold (partnerId set) becomes a channel 'partner' booking with, in the SAME batch, its partner attribution (source 'hold', holdId, no service fee, guestTotal = the booking total, commission = round1000(guestTotal × partner_program.commissionBps / 10 000)) and price snapshot partner = {holdId, priceOverride?}; with a price override the booking total is exactly the approved price (no re-quote, no 409 PROMOTION_CHANGED). Staff / system actors only (a partner → 403).",
         "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
         "responses": {
           "201": { "$ref": "#/components/responses/Booking" },
@@ -4677,6 +4716,38 @@
               }
             }
           }
+        }
+      }
+    },
+    "/internal/v1/holds/{holdId}/price-override": {
+      "parameters": [{ "$ref": "#/components/parameters/HoldId" }],
+      "post": {
+        "operationId": "overrideHoldPrice",
+        "x-callers": ["admin-bff", "agent-core"],
+        "x-roles": ["manager"],
+        "x-required-role": "manager",
+        "x-idempotency": "required",
+        "summary": "PTN-P: the owner approves a partner's proposed guest price (\"Request giá khác\"). Manager only (agent-core: the real manager who pressed ✅ — never the bot / web-guest actor, 403 HUMAN_APPROVAL_REQUIRED). Rules: hold live (not expired / cancelled / converted), partner hold, 0 < price < the system payable total (the first override's systemTotal when one exists), checkout draft saved. One batch: CAS on (id, expectedVersion, live, not expired) — draft.priceOverride = {price, systemTotal, byId, byName, reason, at}, payableAmount = price, version + 1, audit ROOM_HOLD_PRICE_OVERRIDDEN, journey step PRICE_APPROVED. The expiry is unchanged (agent-core extends separately). Session-managed holds: agent-core only (409 SESSION_MANAGED). Errors: 409 VERSION_CONFLICT, 409 HOLD_EXPIRED, 409 HOLD_CANCELLED / INVALID_STATE, 422 PRICE_OUT_OF_RANGE (details.systemTotal, min, max), 422 NOT_PARTNER_HOLD, 422 CHECKOUT_DRAFT_MISSING, 403.",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }, { "$ref": "#/components/parameters/JourneyHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["price", "expectedVersion"],
+                "properties": {
+                  "price": { "type": "integer", "minimum": 1, "description": "approved guest total (VND), < the system payable total" },
+                  "reason": { "type": "string", "maxLength": 200 },
+                  "expectedVersion": { "type": "integer", "minimum": 1, "description": "hold.version the manager saw" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Hold" },
+          "default": { "$ref": "#/components/responses/Error" }
         }
       }
     },

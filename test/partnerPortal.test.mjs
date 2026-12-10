@@ -19,6 +19,7 @@ import { editsSummary, formatBps, requestBucket } from "../src/lib/partnerReques
 import { toDailyRosterItem, toGanttBooking, toLegacyBookingRow } from "../src/lib/coreMappers.ts";
 import { bookingRowToItem } from "../src/lib/bookingClosure.ts";
 import { setTestFetcher } from "../src/lib/cores.ts";
+import { setTestPartnerAssertionKey } from "../src/lib/partnerAssertion.ts";
 import { buildUpsertStaffSql } from "../scripts/upsert-staff.mjs";
 import { FakeCore } from "./helpers/fakeCore.mjs";
 
@@ -45,7 +46,7 @@ test("rbac: staff keep the staff app; partner gets only the portal + split stay 
   assert.equal(can(undefined, "staff.app"), false);
   assert.equal(isStaffRole("partner"), false);
   assert.equal(isStaffRole("manager"), true);
-  assert.equal(homePathFor("partner"), "/partner/requests");
+  assert.equal(homePathFor("partner"), "/partner/income");
   assert.equal(homePathFor("receptionist"), "/dashboard");
   assert.equal(homePathFor("hacker"), "/login");
   for (const perms of Object.values(ROLE_PERMISSIONS)) assert.equal(new Set(perms).size, perms.length);
@@ -134,15 +135,18 @@ test("Telegram nudge: posts to agent-core AdminApi as the actor; a failure never
   const agent = new FakeCore("agent");
   agent.on("POST", /\/internal\/v1\/partner-requests\/[^/]+\/sync$/, () => ({ status: 200, body: { card: "sent" } }));
   setTestFetcher(() => agent);
+  setTestPartnerAssertionKey("test-partner-assertion-key"); // PTN-P: role partner → signed assertion header
   try {
     await nudgeTelegramCard({ id: 501, role: "partner", full_name: "Đối Tác A" }, "brq_1");
     assert.equal(agent.calls.length, 1);
     assert.equal(agent.calls[0].path, "/internal/v1/partner-requests/brq_1/sync");
     assert.equal(agent.calls[0].headers["x-ei-actor-role"], "partner");
+    assert.match(agent.calls[0].headers["x-ei-partner-assertion"], /^v1\./);
     setTestFetcher(() => ({ fetch: async () => { throw new Error("down"); } }));
     await nudgeTelegramCard({ id: 1, role: "manager", full_name: "QL" }, "brq_2"); // resolves
   } finally {
     setTestFetcher(null);
+    setTestPartnerAssertionKey(undefined);
   }
 });
 
@@ -158,6 +162,8 @@ const attribution = {
   name: "Đối Tác A",
   requestId: "brq_1",
   requestRef: "YC-261220-ABCD",
+  source: "request",
+  holdId: null,
   segmentIndex: 0,
   segmentCount: 2,
   listPrice: 620000,

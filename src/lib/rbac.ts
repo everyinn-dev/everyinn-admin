@@ -57,7 +57,7 @@ export function can(role: unknown, permission: Permission): boolean {
 /** Where a role lands after login (and where the staff shell sends a partner / housekeeper). */
 export function homePathFor(role: unknown): string {
   if (can(role, "staff.app")) return "/dashboard";
-  if (can(role, "partner.portal")) return "/partner/requests"; // PTN-L: booking moved to the landing (/doi-tac)
+  if (can(role, "partner.portal")) return "/partner/income"; // PTN-P: the portal is "Thu nhập" only; partners book on the landing
   if (can(role, "housekeeping.portal")) return "/housekeeping";
   return "/login";
 }

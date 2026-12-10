@@ -147,6 +147,10 @@ export interface Staff {
   is_active: number;
   last_login_at?: string;
   created_at: string;
+  /** PTN-P: the JWT's `epoch` (= staff.session_epoch when it was issued; checked on portal routes) */
+  session_epoch?: number;
+  /** PTN-P: the JWT's `exp` (unix seconds) */
+  session_exp?: number;
 }
 
 export interface StaffSession {

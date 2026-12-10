@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
-import { getCurrentPrincipal, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { freshPrincipal, getCurrentPrincipal, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { verifyStaffJwt } from "@/lib/jwt";
 import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
 import { homePathFor } from "@/lib/rbac";
-import { landingBaseUrl } from "@/lib/sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +12,17 @@ export async function GET() {
   try {
     const db = await getDb();
     // PTN-1: staff or partner — the shells route each role to its own home (homePath)
-    const staff = await getCurrentPrincipal(db);
+    const principal = await getCurrentPrincipal(db);
 
-    if (!staff || (staff.role === "partner" && !(await isPartnerPortalEnabled()))) {
+    if (!principal || (principal.role === "partner" && !(await isPartnerPortalEnabled()))) {
       return NextResponse.json({ authenticated: false, staff: null }, { status: 401 });
+    }
+    // PTN-P: a partner session is re-checked against the row (active + session_epoch): logout / lock → 401 at once
+    let staff = principal;
+    if (principal.role === "partner") {
+      const fresh = await freshPrincipal(db, principal);
+      if (!fresh.ok) return NextResponse.json({ authenticated: false, staff: null }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+      staff = fresh.principal;
     }
 
     const cookieStore = await cookies();
@@ -42,8 +48,7 @@ export async function GET() {
         aiNavEnabled,
         roomPricingEnabled,
       },
-      // PTN-L: partners book on the landing (`${landingBaseUrl}/doi-tac`); wrangler var LANDING_BASE_URL per env
-      ...(staff.role === "partner" ? { landingBaseUrl: await landingBaseUrl() } : {}),
+
     });
   } catch (error) {
     console.error("Auth me API error:", error);
