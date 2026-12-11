@@ -38,6 +38,8 @@ export async function agentApi<T>(path: string, init: { method?: string; body?: 
 // ── Door-code Vault & Audit DTOs ─────────────────────────────────────────────────────────────
 export interface DoorCodeGateItem {
   id: string;
+  /** CI-2: the branch whose gate this is */
+  propertyId?: "prop-01" | "prop-02";
   code: string;
   label: string | null;
   validFrom: string;
@@ -49,19 +51,37 @@ export interface DoorCodeGateItem {
 
 export interface DoorCodeLockboxItem {
   roomId: string;
+  propertyId?: string;
   roomNumber: string;
   code: string | null;
   updatedAt: string | null;
   source?: string | null;
 }
 
+/** CI-2: a room's code for a period (the lockbox row stays the room's permanent default). */
+export interface DoorCodeRoomItem {
+  id: string;
+  roomId: string;
+  roomNumber: string;
+  code: string;
+  label: string | null;
+  validFrom: string;
+  validUntil: string | null;
+  state: "current" | "scheduled" | "expired" | "inactive";
+  source: string;
+  createdAt?: string;
+}
+
 export interface DoorCodesVaultResponse {
   gateCodes: DoorCodeGateItem[];
   lockboxes: DoorCodeLockboxItem[];
+  roomCodes?: DoorCodeRoomItem[];
 }
 
 export interface DoorCodeResolvedMeta {
   gate: { source: "override" } | { source: "vault"; gateCodeId: string } | null;
+  /** CI-2: where the room code comes from (booking's own / period code / room's permanent lockbox) */
+  room?: { source: "override" } | { source: "range"; roomCodeId: string } | { source: "default" } | null;
   lockbox: boolean;
   missing: Array<"gate" | "lockbox">;
 }
@@ -78,6 +98,32 @@ export interface BookingDoorCodeResult {
     validFrom: string;
     validUntil: string | null;
   } | null;
+  /** CI-2 */
+  roomMeta?: { id: string; label: string | null; validFrom: string; validUntil: string | null } | null;
+  gateRevealAt?: string | null;
+  roomRevealAt?: string | null;
+  overrideVersion?: number;
+  reveal?: {
+    gateVisibleFrom: string;
+    roomVisibleFrom: string;
+    visibleUntil: string;
+    gateCustom: boolean;
+    roomCustom: boolean;
+    gateVisibleNow: boolean;
+    roomVisibleNow: boolean;
+    defaults: { gateMinutesBefore: number; roomMinutesBefore: number };
+  };
+}
+
+/** CI-2: POST bookings/:id/checkin-link */
+export interface BookingCheckinLinkResult {
+  ok: true;
+  bookingId: string;
+  url: string;
+  path: string;
+  created: boolean;
+  message: string;
+  missing: Array<"gate" | "lockbox">;
 }
 
 export type DoorCodeAuditAction =
@@ -86,16 +132,22 @@ export type DoorCodeAuditAction =
   | "gate_auto_close"
   | "lockbox_upsert"
   | "override_upsert"
-  | "override_delete";
+  | "override_delete"
+  | "room_code_create"
+  | "room_code_deactivate"
+  | "reveal_set"
+  | "reveal_now"
+  | "checkin_request"
+  | "checkin_reveal";
 
-export type DoorCodeAuditTargetType = "gate" | "lockbox" | "booking_override";
+export type DoorCodeAuditTargetType = "gate" | "lockbox" | "booking_override" | "booking" | "room_code" | "checkin_request";
 
 export interface DoorCodeAuditItem {
   id: number;
   action: DoorCodeAuditAction;
   targetType: DoorCodeAuditTargetType;
   targetId: string;
-  source: "admin_ui" | "telegram" | "system";
+  source: "admin_ui" | "telegram" | "system" | "guest_lookup" | "checkin_page" | string;
   actorId: number | null;
   actorRole: string | null;
   actorName: string | null;

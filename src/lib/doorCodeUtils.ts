@@ -142,7 +142,7 @@ export function isManagerOnlyDoorCodeRoute(method: string, path: string): boolea
   if (method === "POST" && /^door-codes\/gate$/.test(path)) return true;
   if (method === "POST" && /^door-codes\/gate\/[^/]+\/deactivate$/.test(path)) return true;
   if (method === "PUT" && /^door-codes\/lockbox\/[^/]+$/.test(path)) return true;
-  if ((method === "PUT" || method === "DELETE") && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
+  if (method === "POST" && /^door-codes\/room(\/[^/]+\/deactivate)?$/.test(path)) return true;
   if (method === "GET" && /^door-codes\/audit$/.test(path)) return true;
   return false;
 }
@@ -154,6 +154,9 @@ export function isManagerOnlyDoorCodeRoute(method: string, path: string): boolea
 export function isReceptionistAllowedAgentRoute(method: string, path: string): boolean {
   if (method === "GET" && /^door-codes$/.test(path)) return true;
   if (method === "GET" && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
+  // CI-2 (owner 2026-12-10): the booking's own codes / reveal times / check-in link — receptionist too; vault stays manager
+  if ((method === "PUT" || method === "DELETE") && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
+  if (method === "POST" && /^bookings\/[^/]+\/(door-code\/reveal-now|checkin-link)$/.test(path)) return true;
   if (method === "POST" && /^door-codes\/resolve-batch$/.test(path)) return true;
   if (method === "POST" && /^ops\/booking-state\/batch$/.test(path)) return true;
   if (method === "POST" && /^ops\/bookings\/[^/]+\/(guide-message|guide-sent|housekeeping)$/.test(path)) return true;
@@ -184,21 +187,17 @@ export function buildDoorCodeAuditDescriptor(input: {
   const lockboxPut = method === "PUT" && /^door-codes\/lockbox\/([^/]+)$/.exec(path);
   const overrideMut = (method === "PUT" || method === "DELETE") && /^bookings\/([^/]+)\/door-code$/.exec(path);
   const auditRead = method === "GET" && /^door-codes\/audit$/.test(path);
+  const roomCreate = method === "POST" && /^door-codes\/room$/.test(path);
+  const roomDeactivate = method === "POST" && /^door-codes\/room\/([^/]+)\/deactivate$/.exec(path);
+  const revealNow = method === "POST" && /^bookings\/([^/]+)\/door-code\/reveal-now$/.exec(path);
 
-  if (!gateCreate && !gateDeactivate && !lockboxPut && !overrideMut && !auditRead) {
+  if (!gateCreate && !gateDeactivate && !lockboxPut && !overrideMut && !auditRead && !roomCreate && !roomDeactivate && !revealNow) {
     return null;
   }
 
   if (status === 403) {
-    const entityId = gateDeactivate
-      ? decodeURIComponent(gateDeactivate[1]!)
-      : lockboxPut
-        ? decodeURIComponent(lockboxPut[1]!)
-        : overrideMut
-          ? decodeURIComponent(overrideMut[1]!)
-          : gateCreate
-            ? "gate"
-            : "audit";
+    const idMatch = roomDeactivate ?? revealNow ?? gateDeactivate ?? lockboxPut ?? overrideMut;
+    const entityId = idMatch ? decodeURIComponent(idMatch[1]!) : roomCreate ? "room" : gateCreate ? "gate" : "audit";
     return {
       eventType: "door_code.access_denied",
       entityType: "door_code_rbac",
@@ -235,6 +234,37 @@ export function buildDoorCodeAuditDescriptor(input: {
     };
   }
 
+  if (roomCreate) {
+    const rawCode = typeof body?.code === "string" ? body.code : null;
+    const rc = (responseData?.roomCode as Record<string, unknown> | undefined) ?? undefined;
+    return {
+      eventType: "door_code.room_code_create",
+      entityType: "room_code",
+      entityId: typeof rc?.id === "string" ? rc.id : "unknown",
+      payload: {
+        ...actorMeta,
+        roomId: typeof body?.roomId === "string" ? body.roomId : null,
+        codeMasked: maskDoorCode(rawCode),
+        codeLength: rawCode ? rawCode.replace(/\s+/g, "").length : null,
+        validFrom: rc?.validFrom ?? body?.validFrom ?? null,
+        validUntil: rc?.validUntil ?? body?.validUntil ?? null,
+      },
+    };
+  }
+
+  if (roomDeactivate) {
+    return { eventType: "door_code.room_code_deactivate", entityType: "room_code", entityId: decodeURIComponent(roomDeactivate[1]!), payload: { ...actorMeta } };
+  }
+
+  if (revealNow) {
+    return {
+      eventType: "door_code.reveal_now",
+      entityType: "booking_door_code",
+      entityId: decodeURIComponent(revealNow[1]!),
+      payload: { ...actorMeta, parts: typeof body?.parts === "string" ? body.parts : "both" },
+    };
+  }
+
   if (gateDeactivate) {
     return {
       eventType: "door_code.gate_deactivate",
@@ -263,6 +293,7 @@ export function buildDoorCodeAuditDescriptor(input: {
     const bookingId = decodeURIComponent(overrideMut[1]!);
     if (method === "PUT") {
       const rawCode = typeof body?.gateCode === "string" ? body.gateCode : null;
+      const rawRoom = typeof body?.roomCode === "string" ? body.roomCode : null;
       return {
         eventType: "door_code.override_upsert",
         entityType: "booking_door_code",
@@ -271,6 +302,9 @@ export function buildDoorCodeAuditDescriptor(input: {
           ...actorMeta,
           codeMasked: maskDoorCode(rawCode),
           codeLength: rawCode ? rawCode.replace(/\s+/g, "").length : null,
+          roomCodeMasked: maskDoorCode(rawRoom),
+          gateRevealAt: typeof body?.gateRevealAt === "string" || body?.gateRevealAt === null ? body.gateRevealAt : undefined,
+          roomRevealAt: typeof body?.roomRevealAt === "string" || body?.roomRevealAt === null ? body.roomRevealAt : undefined,
           note: typeof body?.note === "string" ? body.note : null,
           releasedSchedules: typeof responseData?.releasedSchedules === "number" ? responseData.releasedSchedules : 0,
         },
@@ -285,4 +319,28 @@ export function buildDoorCodeAuditDescriptor(input: {
   }
 
   return null;
+}
+
+/** CI-2: ISO instant → value for <input type="datetime-local"> in VN time (UTC+7). */
+export function isoToVnLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms + 7 * 3_600_000).toISOString().slice(0, 16);
+}
+
+/** CI-2: <input type="datetime-local"> value (VN time) → ISO instant, rounded down to 5 minutes. */
+export function vnLocalInputToIso(value: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const ms = Date.parse(`${value}:00+07:00`);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(Math.floor(ms / 300_000) * 300_000).toISOString();
+}
+
+/** CI-2: "14:00 T5 10/12" in VN time. */
+export function formatVnRevealTime(iso: string): string {
+  const d = new Date(Date.parse(iso) + 7 * 3_600_000);
+  const dow = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getUTCDay()];
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())} ${dow} ${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}`;
 }

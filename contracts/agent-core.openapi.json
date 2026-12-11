@@ -360,7 +360,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "New gate code. Without validUntil it becomes current from validFrom and closes open-ended codes.",
+        "summary": "New gate code. Without validUntil it becomes current from validFrom and closes open-ended codes. CI-2: propertyId (default prop-01) — each branch has its own gate codes.",
         "responses": {
           "201": {
             "description": "OK",
@@ -406,6 +406,13 @@
                   },
                   "validUntil": {
                     "type": "string"
+                  },
+                  "propertyId": {
+                    "type": "string",
+                    "enum": [
+                      "prop-01",
+                      "prop-02"
+                    ]
                   }
                 }
               }
@@ -577,7 +584,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "Per-booking gate code override.",
+        "summary": "CI-2: the booking's own gate / room code and reveal times (manager + receptionist). Absent field = keep, null = back to the branch rule; CAS on expectedVersion (409 VERSION_CONFLICT); audited without plaintext.",
         "responses": {
           "200": {
             "description": "OK",
@@ -599,15 +606,42 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "gateCode"
-                ],
                 "properties": {
                   "gateCode": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "roomCode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateRevealAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "roomRevealAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
                   },
                   "note": {
-                    "type": "string"
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 }
               }
@@ -620,7 +654,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "Remove the override (fall back to the vault).",
+        "summary": "CI-2: back to the branch codes and reveal rule (manager + receptionist, audited).",
         "responses": {
           "200": {
             "description": "OK",
@@ -3337,24 +3371,60 @@
     "/internal/v1/sessions": {
       "get": {
         "operationId": "listSessions",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "LSB-5: booking sessions (status=live|<status>, channel=web|admin) — ETag = inbox version",
         "responses": {
           "200": {
             "description": "OK",
-            "content": { "application/json": { "schema": { "type": "object", "required": ["sessions"], "properties": { "sessions": { "type": "array", "items": { "type": "object" } } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sessions"
+                  ],
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
-          "default": { "$ref": "#/components/responses/Error" },
-          "304": { "$ref": "#/components/responses/NotModified" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          }
         }
       },
       "post": {
         "operationId": "createSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "LSB-5: admin wizard holds a room through the session engine (channel admin); returns the share token once",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         },
         "requestBody": {
           "required": true,
@@ -3362,17 +3432,47 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["roomId", "bookingType", "checkinAt", "checkoutAt", "numGuests", "clientNonce"],
+                "required": [
+                  "roomId",
+                  "bookingType",
+                  "checkinAt",
+                  "checkoutAt",
+                  "numGuests",
+                  "clientNonce"
+                ],
                 "properties": {
-                  "roomId": { "type": "string" },
-                  "bookingType": { "enum": ["hourly", "overnight", "dayuse", "custom"] },
-                  "checkinAt": { "type": "string" },
-                  "checkoutAt": { "type": "string" },
-                  "earlyCheckinHours": { "type": "integer" },
-                  "lateCheckoutHours": { "type": "integer" },
-                  "numGuests": { "type": "integer" },
-                  "shift": { "type": "string" },
-                  "clientNonce": { "type": "string" }
+                  "roomId": {
+                    "type": "string"
+                  },
+                  "bookingType": {
+                    "enum": [
+                      "hourly",
+                      "overnight",
+                      "dayuse",
+                      "custom"
+                    ]
+                  },
+                  "checkinAt": {
+                    "type": "string"
+                  },
+                  "checkoutAt": {
+                    "type": "string"
+                  },
+                  "earlyCheckinHours": {
+                    "type": "integer"
+                  },
+                  "lateCheckoutHours": {
+                    "type": "integer"
+                  },
+                  "numGuests": {
+                    "type": "integer"
+                  },
+                  "shift": {
+                    "type": "string"
+                  },
+                  "clientNonce": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -3383,39 +3483,87 @@
     "/internal/v1/sessions/by-hold/{holdId}": {
       "get": {
         "operationId": "sessionByHold",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Deep link for 409 SESSION_MANAGED: hold → session",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "required": ["sessionId"], "properties": { "sessionId": { "type": "string" }, "channel": { "type": "string" }, "status": { "type": "string" } } }
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "sessionId"
+                  ],
+                  "properties": {
+                    "sessionId": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}": {
       "get": {
         "operationId": "getSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Session + full audit timeline + payments (ETag = session version)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" },
-          "304": { "$ref": "#/components/responses/NotModified" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          }
         }
       },
       "patch": {
         "operationId": "saveSessionGuest",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Guest info (+ admin closing note / deposit) → Core hold draft",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         },
         "requestBody": {
           "required": true,
@@ -3423,26 +3571,54 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["guest"],
+                "required": [
+                  "guest"
+                ],
                 "properties": {
                   "guest": {
                     "type": "object",
-                    "required": ["name"],
+                    "required": [
+                      "name"
+                    ],
                     "properties": {
-                      "name": { "type": "string" },
-                      "phone": { "type": "string" },
-                      "zalo": { "type": "string" },
-                      "instagram": { "type": "string" },
-                      "facebook": { "type": "string" },
-                      "note": { "type": "string" }
+                      "name": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "zalo": {
+                        "type": "string"
+                      },
+                      "instagram": {
+                        "type": "string"
+                      },
+                      "facebook": {
+                        "type": "string"
+                      },
+                      "note": {
+                        "type": "string"
+                      }
                     }
                   },
-                  "promotionCode": { "type": "string" },
-                  "voucherId": { "type": "string" },
-                  "noVoucher": { "type": "boolean" },
-                  "closingNote": { "type": "string" },
-                  "isDeposit": { "type": "boolean" },
-                  "depositAmount": { "type": "integer" }
+                  "promotionCode": {
+                    "type": "string"
+                  },
+                  "voucherId": {
+                    "type": "string"
+                  },
+                  "noVoucher": {
+                    "type": "boolean"
+                  },
+                  "closingNote": {
+                    "type": "string"
+                  },
+                  "isDeposit": {
+                    "type": "boolean"
+                  },
+                  "depositAmount": {
+                    "type": "integer"
+                  }
                 }
               }
             }
@@ -3453,28 +3629,72 @@
     "/internal/v1/sessions/{sessionId}/live": {
       "get": {
         "operationId": "waitSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Long-poll (≤ 25 s) for the next change of the session (Durable Object)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" },
-          "304": { "$ref": "#/components/responses/NotModified" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          },
+          "304": {
+            "$ref": "#/components/responses/NotModified"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/preview": {
       "post": {
         "operationId": "previewSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Price preview: phone → tier + voucher wallet, promotion code",
-        "responses": { "200": { "description": "OK", "content": { "application/json": { "schema": { "type": "object" } } } }, "default": { "$ref": "#/components/responses/Error" } },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": { "phone": { "type": "string" }, "promotionCode": { "type": "string" }, "voucherId": { "type": "string" }, "noVoucher": { "type": "boolean" } }
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  },
+                  "promotionCode": {
+                    "type": "string"
+                  },
+                  "voucherId": {
+                    "type": "string"
+                  },
+                  "noVoucher": {
+                    "type": "boolean"
+                  }
+                }
               }
             }
           }
@@ -3484,17 +3704,49 @@
     "/internal/v1/sessions/{sessionId}/payments": {
       "post": {
         "operationId": "recordSessionPayment",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Money received by this staff member (cash / card / transfer…): enough → booking, short → underpaid",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         },
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "type": "object", "required": ["amount"], "properties": { "amount": { "type": "integer" }, "method": { "enum": ["bank_transfer", "cash", "card", "ewallet", "other"] } } }
+              "schema": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ],
+                "properties": {
+                  "amount": {
+                    "type": "integer"
+                  },
+                  "method": {
+                    "enum": [
+                      "bank_transfer",
+                      "cash",
+                      "card",
+                      "ewallet",
+                      "other"
+                    ]
+                  }
+                }
+              }
             }
           }
         }
@@ -3503,11 +3755,34 @@
     "/internal/v1/payments/inbox": {
       "get": {
         "operationId": "listPaymentInbox",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "PAY-IP audit: every bank / gateway / iPhone payment message (PII-stripped), newest first, keyset LIMIT 30",
         "parameters": [
-          { "name": "status", "in": "query", "required": false, "schema": { "enum": ["received", "matched", "unmatched", "ignored", "error"] } },
-          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" }, "description": "nextCursor of the previous page (<received_at>|<id>)" }
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "received",
+                "matched",
+                "unmatched",
+                "ignored",
+                "error"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "nextCursor of the previous page (<received_at>|<id>)"
+          }
         ],
         "responses": {
           "200": {
@@ -3516,45 +3791,126 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["items", "nextCursor"],
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
                   "properties": {
                     "items": {
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["id", "provider", "status", "receivedAt"],
+                        "required": [
+                          "id",
+                          "provider",
+                          "status",
+                          "receivedAt"
+                        ],
                         "properties": {
-                          "id": { "type": "string" },
-                          "provider": { "type": "string" },
-                          "amount": { "type": ["integer", "null"] },
-                          "content": { "type": ["string", "null"] },
-                          "status": { "enum": ["received", "matched", "unmatched", "ignored", "error"] },
-                          "sessionId": { "type": ["string", "null"] },
-                          "note": { "type": ["string", "null"] },
-                          "receivedAt": { "type": "string" },
-                          "processedAt": { "type": ["string", "null"] },
-                          "bank": { "type": ["string", "null"] },
-                          "accountTail": { "type": ["string", "null"] },
-                          "balanceAfter": { "type": ["integer", "null"] },
-                          "bankTime": { "type": ["string", "null"] },
-                          "deviceId": { "type": ["string", "null"] }
+                          "id": {
+                            "type": "string"
+                          },
+                          "provider": {
+                            "type": "string"
+                          },
+                          "amount": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "content": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "status": {
+                            "enum": [
+                              "received",
+                              "matched",
+                              "unmatched",
+                              "ignored",
+                              "error"
+                            ]
+                          },
+                          "sessionId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "note": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "receivedAt": {
+                            "type": "string"
+                          },
+                          "processedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "bank": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "accountTail": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "balanceAfter": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "bankTime": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "deviceId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
                         }
                       }
                     },
-                    "nextCursor": { "type": ["string", "null"] }
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
                   }
                 }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/payments/devices": {
       "get": {
         "operationId": "listPaymentDevices",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "PAY-IP: the iPhones forwarding bank notifications and when each was last heard",
         "responses": {
           "200": {
@@ -3563,21 +3919,52 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["devices"],
+                  "required": [
+                    "devices"
+                  ],
                   "properties": {
                     "devices": {
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "required": ["id", "lastSeenAt", "lastEvent", "silent"],
+                        "required": [
+                          "id",
+                          "lastSeenAt",
+                          "lastEvent",
+                          "silent"
+                        ],
                         "properties": {
-                          "id": { "type": "string" },
-                          "lastSeenAt": { "type": "string" },
-                          "lastEvent": { "enum": ["notification", "heartbeat", "test"] },
-                          "lastTxnAt": { "type": ["string", "null"] },
-                          "battery": { "type": ["integer", "null"] },
-                          "silent": { "type": "boolean" },
-                          "createdAt": { "type": "string" }
+                          "id": {
+                            "type": "string"
+                          },
+                          "lastSeenAt": {
+                            "type": "string"
+                          },
+                          "lastEvent": {
+                            "enum": [
+                              "notification",
+                              "heartbeat",
+                              "test"
+                            ]
+                          },
+                          "lastTxnAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "battery": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "silent": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
                         }
                       }
                     }
@@ -3586,95 +3973,216 @@
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/confirm": {
       "post": {
         "operationId": "confirmSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "✅ the remaining amount arrived → Booking Core confirm with THIS staff member",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         },
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "amount": { "type": "integer" }, "method": { "type": "string" } } } } } }
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "integer"
+                  },
+                  "method": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/internal/v1/sessions/{sessionId}/reject": {
       "post": {
         "operationId": "rejectSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "❌ money not received (1st → back to awaiting payment, 2nd → cancelled)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/revoke": {
       "post": {
         "operationId": "revokeSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "🗑 release the room now (guest page shows cancelled)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/accept-short": {
       "post": {
         "operationId": "acceptShortSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Underpaid → confirm as a deposit of the amount received",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/request-topup": {
       "post": {
         "operationId": "requestTopupSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Underpaid → ask the guest for the rest (new QR)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/restore": {
       "post": {
         "operationId": "restoreSession",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Late transfer → re-hold the same slot and confirm (or conflict)",
         "responses": {
-          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionDetail" } } } },
-          "default": { "$ref": "#/components/responses/Error" }
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/sessions/{sessionId}/share-link": {
       "post": {
         "operationId": "shareSessionLink",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Rotates the guest token and returns /dat-phong/<token> (send it to the guest to pay on their phone)",
         "responses": {
           "200": {
             "description": "OK",
-            "content": { "application/json": { "schema": { "type": "object", "required": ["token", "path"], "properties": { "token": { "type": "string" }, "path": { "type": "string" } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "token",
+                    "path"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/ops/booking-state/batch": {
       "post": {
         "operationId": "batchOpsState",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Batch read 2-way check-in guide and housekeeping status for bookings / owner_stay blocks",
         "requestBody": {
           "required": true,
@@ -3682,8 +4190,19 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["bookingIds"],
-                "properties": { "bookingIds": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string" } } }
+                "required": [
+                  "bookingIds"
+                ],
+                "properties": {
+                  "bookingIds": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             }
           }
@@ -3695,22 +4214,44 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["states"],
-                  "properties": { "states": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/BookingOpsState" } } }
+                  "required": [
+                    "states"
+                  ],
+                  "properties": {
+                    "states": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "$ref": "#/components/schemas/BookingOpsState"
+                      }
+                    }
+                  }
                 }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/ops/bookings/{bookingId}/guide-message": {
       "post": {
         "operationId": "bookingGuideMessage",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Compose standard Master Data check-in guide with resolved gate and lockbox door codes",
-        "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3718,73 +4259,186 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["bookingId", "ready", "message", "missing", "gateCode", "lockboxCode"],
+                  "required": [
+                    "bookingId",
+                    "ready",
+                    "message",
+                    "missing",
+                    "gateCode",
+                    "lockboxCode"
+                  ],
                   "properties": {
-                    "bookingId": { "type": "string" },
-                    "ready": { "type": "boolean" },
-                    "message": { "type": ["string", "null"] },
-                    "missing": { "type": "array", "items": { "enum": ["gate", "lockbox"] } },
-                    "gateCode": { "type": ["string", "null"] },
-                    "lockboxCode": { "type": ["string", "null"] }
+                    "bookingId": {
+                      "type": "string"
+                    },
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "missing": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "gate",
+                          "lockbox"
+                        ]
+                      }
+                    },
+                    "gateCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lockboxCode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
                   }
                 }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/ops/bookings/{bookingId}/guide-sent": {
       "post": {
         "operationId": "markBookingGuideSent",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Mark booking check-in guide as sent manually or revert to pending (2-way sync with Telegram)",
-        "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
             "application/json": {
-              "schema": { "type": "object", "properties": { "sent": { "type": "boolean" } } }
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sent": {
+                    "type": "boolean"
+                  }
+                }
+              }
             }
           }
         },
         "responses": {
           "200": {
             "description": "OK",
-            "content": { "application/json": { "schema": { "type": "object", "required": ["state"], "properties": { "state": { "$ref": "#/components/schemas/BookingOpsState" } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "$ref": "#/components/schemas/BookingOpsState"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/ops/bookings/{bookingId}/housekeeping": {
       "post": {
         "operationId": "updateBookingHousekeeping",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "summary": "Update housekeeping turnover status (pending | cleaning | done) synced 2-way with Telegram",
-        "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "type": "object", "required": ["status"], "properties": { "status": { "enum": ["pending", "cleaning", "done"] } } }
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "pending",
+                      "cleaning",
+                      "done"
+                    ]
+                  }
+                }
+              }
             }
           }
         },
         "responses": {
           "200": {
             "description": "OK",
-            "content": { "application/json": { "schema": { "type": "object", "required": ["state"], "properties": { "state": { "$ref": "#/components/schemas/BookingOpsState" } } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "properties": {
+                    "state": {
+                      "$ref": "#/components/schemas/BookingOpsState"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/internal/v1/ops/telegram/trigger": {
       "post": {
         "operationId": "triggerOpsTelegram",
-        "x-callers": ["admin-bff"],
+        "x-callers": [
+          "admin-bff"
+        ],
         "x-required-role": "manager",
         "summary": "Manager-only on-demand send of daily_ops (M1), hk_daily (M2) or checkin_20h (M3) to Telegram",
         "requestBody": {
@@ -3793,10 +4447,21 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": ["kind"],
+                "required": [
+                  "kind"
+                ],
                 "properties": {
-                  "kind": { "enum": ["daily_ops", "hk_daily", "checkin_20h"] },
-                  "date": { "type": "string", "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$" }
+                  "kind": {
+                    "enum": [
+                      "daily_ops",
+                      "hk_daily",
+                      "checkin_20h"
+                    ]
+                  },
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+                  }
                 }
               }
             }
@@ -3809,18 +4474,236 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["ok", "kind", "date", "messageCount"],
+                  "required": [
+                    "ok",
+                    "kind",
+                    "date",
+                    "messageCount"
+                  ],
                   "properties": {
-                    "ok": { "type": "boolean" },
-                    "kind": { "enum": ["daily_ops", "hk_daily", "checkin_20h"] },
-                    "date": { "type": "string" },
-                    "messageCount": { "type": "integer" }
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "enum": [
+                        "daily_ops",
+                        "hk_daily",
+                        "checkin_20h"
+                      ]
+                    },
+                    "date": {
+                      "type": "string"
+                    },
+                    "messageCount": {
+                      "type": "integer"
+                    }
                   }
                 }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/bookings/{bookingId}/door-code/reveal-now": {
+      "parameters": [
+        {
+          "name": "bookingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "revealBookingCodesNow",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "summary": "CI-2 quick action \"Hiện ngay\": the part's reveal time becomes now (manager + receptionist, audited).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "parts": {
+                    "type": "string",
+                    "enum": [
+                      "gate",
+                      "room",
+                      "both"
+                    ]
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/bookings/{bookingId}/checkin-link": {
+      "parameters": [
+        {
+          "name": "bookingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "bookingCheckinLink",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "summary": "CI-2: the confirmed booking's /nhan-phong/<key> link + a ready-to-paste message (no door codes). rotate=true revokes the old link first. Manager + receptionist.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rotate": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/door-codes/room": {
+      "post": {
+        "operationId": "createRoomCode",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "summary": "CI-2: a room's lockbox code for a period (manager-only). Without validUntil the room's open codes close at validFrom.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "roomId",
+                  "code"
+                ],
+                "properties": {
+                  "roomId": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "validFrom": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "validUntil": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/internal/v1/door-codes/room/{roomCodeId}/deactivate": {
+      "parameters": [
+        {
+          "name": "roomCodeId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^room_[A-Za-z0-9-]{8,64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "deactivateRoomCode",
+        "x-callers": [
+          "admin-bff"
+        ],
+        "summary": "CI-2: deactivate a ranged room code (manager-only, audited).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     }
@@ -4141,37 +5024,143 @@
       "OpsReminders": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["enabled", "dailyBriefTime", "hkDailyTime", "nightBeforeTime", "nightBeforeEndHour", "checkinLeadHours", "hkLeadMinutes", "enableM1", "enableM2", "enableM3", "enableM4", "enableM5"],
+        "required": [
+          "enabled",
+          "dailyBriefTime",
+          "hkDailyTime",
+          "nightBeforeTime",
+          "nightBeforeEndHour",
+          "checkinLeadHours",
+          "hkLeadMinutes",
+          "enableM1",
+          "enableM2",
+          "enableM3",
+          "enableM4",
+          "enableM5"
+        ],
         "properties": {
-          "enabled": { "type": "boolean" },
-          "dailyBriefTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$" },
-          "hkDailyTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$" },
-          "nightBeforeTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$" },
-          "nightBeforeEndHour": { "type": "integer", "minimum": 1, "maximum": 23 },
-          "checkinLeadHours": { "type": "integer", "minimum": 1, "maximum": 24 },
-          "hkLeadMinutes": { "type": "integer", "minimum": 15, "maximum": 240 },
-          "enableM1": { "type": "boolean" },
-          "enableM2": { "type": "boolean" },
-          "enableM3": { "type": "boolean" },
-          "enableM4": { "type": "boolean" },
-          "enableM5": { "type": "boolean" }
+          "enabled": {
+            "type": "boolean"
+          },
+          "dailyBriefTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+          },
+          "hkDailyTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+          },
+          "nightBeforeTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)$"
+          },
+          "nightBeforeEndHour": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 23
+          },
+          "checkinLeadHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
+          },
+          "hkLeadMinutes": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 240
+          },
+          "enableM1": {
+            "type": "boolean"
+          },
+          "enableM2": {
+            "type": "boolean"
+          },
+          "enableM3": {
+            "type": "boolean"
+          },
+          "enableM4": {
+            "type": "boolean"
+          },
+          "enableM5": {
+            "type": "boolean"
+          }
         }
       },
       "BookingOpsState": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["bookingId", "checkinGuideStatus", "checkinGuideSentAt", "checkinGuideSentById", "checkinGuideSentByName", "hkStatus", "hkUpdatedAt", "hkUpdatedById", "hkUpdatedByName", "updatedAt"],
+        "required": [
+          "bookingId",
+          "checkinGuideStatus",
+          "checkinGuideSentAt",
+          "checkinGuideSentById",
+          "checkinGuideSentByName",
+          "hkStatus",
+          "hkUpdatedAt",
+          "hkUpdatedById",
+          "hkUpdatedByName",
+          "updatedAt"
+        ],
         "properties": {
-          "bookingId": { "type": "string" },
-          "checkinGuideStatus": { "enum": ["pending", "sent_auto", "sent_manual"] },
-          "checkinGuideSentAt": { "type": ["string", "null"] },
-          "checkinGuideSentById": { "type": ["integer", "null"] },
-          "checkinGuideSentByName": { "type": ["string", "null"] },
-          "hkStatus": { "enum": ["pending", "cleaning", "done"] },
-          "hkUpdatedAt": { "type": ["string", "null"] },
-          "hkUpdatedById": { "type": ["integer", "null"] },
-          "hkUpdatedByName": { "type": ["string", "null"] },
-          "updatedAt": { "type": ["string", "null"] }
+          "bookingId": {
+            "type": "string"
+          },
+          "checkinGuideStatus": {
+            "enum": [
+              "pending",
+              "sent_auto",
+              "sent_manual"
+            ]
+          },
+          "checkinGuideSentAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkinGuideSentById": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checkinGuideSentByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hkStatus": {
+            "enum": [
+              "pending",
+              "cleaning",
+              "done"
+            ]
+          },
+          "hkUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hkUpdatedById": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hkUpdatedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       },
       "SettingsEnvelope": {
@@ -5232,44 +6221,193 @@
       "SessionView": {
         "type": "object",
         "description": "LSB-2 booking session as the guest (or staff) sees it",
-        "required": ["ref", "channel", "status", "statusLabel", "room", "bookingType", "checkinAt", "checkoutAt", "numGuests", "expiresAt", "serverNow", "remainingSeconds", "amountDue", "paidAmount", "remaining", "version", "timeline", "can"],
+        "required": [
+          "ref",
+          "channel",
+          "status",
+          "statusLabel",
+          "room",
+          "bookingType",
+          "checkinAt",
+          "checkoutAt",
+          "numGuests",
+          "expiresAt",
+          "serverNow",
+          "remainingSeconds",
+          "amountDue",
+          "paidAmount",
+          "remaining",
+          "version",
+          "timeline",
+          "can"
+        ],
         "properties": {
-          "ref": { "type": "string" },
-          "channel": { "enum": ["web", "admin", "chat"] },
-          "status": { "type": "string" },
-          "statusLabel": { "type": "string" },
-          "room": { "type": "object" },
-          "bookingType": { "type": "string" },
-          "shift": { "type": ["string", "null"] },
-          "checkinAt": { "type": "string" },
-          "checkoutAt": { "type": "string" },
-          "earlyHours": { "type": "integer" },
-          "lateHours": { "type": "integer" },
-          "numGuests": { "type": "integer" },
-          "expiresAt": { "type": "string" },
-          "serverNow": { "type": "string" },
-          "remainingSeconds": { "type": "integer" },
-          "amountDue": { "type": "integer" },
-          "paidAmount": { "type": "integer" },
-          "remaining": { "type": "integer" },
-          "pricing": { "type": ["object", "null"] },
-          "priceNotice": { "type": ["object", "null"], "description": "PC-2: a promotion ended / changed before the guest paid — the hold was re-priced. { message, oldPayable, newPayable, oldPromotion, newPromotion, reason: PROMOTION_ENDED|PROMOTION_EDITED, at }. Null once paid.", "properties": { "message": { "type": "string" }, "oldPayable": { "type": "integer" }, "newPayable": { "type": "integer" }, "oldPromotion": { "type": ["string", "null"] }, "newPromotion": { "type": ["string", "null"] }, "reason": { "type": "string", "enum": ["PROMOTION_ENDED", "PROMOTION_EDITED"] }, "at": { "type": "string" } } },
-          "guest": { "type": ["object", "null"] },
-          "payment": { "type": ["object", "null"] },
-          "bookingId": { "type": ["string", "null"] },
-          "can": { "type": "object" },
-          "timeline": { "type": "array", "items": { "type": "object" } },
-          "version": { "type": "integer" }
+          "ref": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "web",
+              "admin",
+              "chat"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "room": {
+            "type": "object"
+          },
+          "bookingType": {
+            "type": "string"
+          },
+          "shift": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkinAt": {
+            "type": "string"
+          },
+          "checkoutAt": {
+            "type": "string"
+          },
+          "earlyHours": {
+            "type": "integer"
+          },
+          "lateHours": {
+            "type": "integer"
+          },
+          "numGuests": {
+            "type": "integer"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "serverNow": {
+            "type": "string"
+          },
+          "remainingSeconds": {
+            "type": "integer"
+          },
+          "amountDue": {
+            "type": "integer"
+          },
+          "paidAmount": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "pricing": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "priceNotice": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "PC-2: a promotion ended / changed before the guest paid — the hold was re-priced. { message, oldPayable, newPayable, oldPromotion, newPromotion, reason: PROMOTION_ENDED|PROMOTION_EDITED, at }. Null once paid.",
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "oldPayable": {
+                "type": "integer"
+              },
+              "newPayable": {
+                "type": "integer"
+              },
+              "oldPromotion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "newPromotion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "PROMOTION_ENDED",
+                  "PROMOTION_EDITED"
+                ]
+              },
+              "at": {
+                "type": "string"
+              }
+            }
+          },
+          "guest": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "payment": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "bookingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can": {
+            "type": "object"
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "version": {
+            "type": "integer"
+          }
         }
       },
       "SessionDetail": {
         "type": "object",
-        "required": ["session", "events", "payments"],
+        "required": [
+          "session",
+          "events",
+          "payments"
+        ],
         "properties": {
-          "token": { "type": "string", "description": "only on create" },
-          "session": { "$ref": "#/components/schemas/SessionView" },
-          "events": { "type": "array", "items": { "type": "object" } },
-          "payments": { "type": "array", "items": { "type": "object" } }
+          "token": {
+            "type": "string",
+            "description": "only on create"
+          },
+          "session": {
+            "$ref": "#/components/schemas/SessionView"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
         }
       }
     },

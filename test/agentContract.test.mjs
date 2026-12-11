@@ -26,6 +26,7 @@ test("synced AdminApi contract: every proxied route exists in the provider contr
             "{collection}": "rules",
             "{guestId}": "conv:abc_123",
             "{runId}": "run_abcd-1234",
+            "{roomCodeId}": "room_abcd-1234",
           })[m] ?? "abc_123"),
         ),
     );
