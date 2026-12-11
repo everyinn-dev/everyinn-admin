@@ -7,6 +7,14 @@ import { FakeCore } from "./helpers/fakeCore.mjs";
 test("agent proxy allow-list accepts door-code and AdminApi shapes and rejects everything else", () => {
   assert.ok(matchAgentRoute("GET", "settings"));
   assert.ok(matchAgentRoute("PUT", "settings"));
+  // MP-5 / CI-2
+  assert.ok(matchAgentRoute("PUT", "door-codes/lockbox/premier-pre00"));
+  assert.ok(matchAgentRoute("PUT", "door-codes/lockbox/haven-101"));
+  assert.ok(!matchAgentRoute("PUT", "door-codes/lockbox/../x"));
+  assert.ok(matchAgentRoute("POST", "door-codes/room"));
+  assert.ok(matchAgentRoute("POST", "door-codes/room/room_4aaadda8-5fb7-408a/deactivate"));
+  assert.ok(matchAgentRoute("POST", "bookings/EI-20261210-01/door-code/reveal-now"));
+  assert.ok(matchAgentRoute("POST", "bookings/EI-20261210-01/checkin-link"));
   assert.ok(matchAgentRoute("POST", "escalations/esc_123abc/resolve"));
   assert.ok(matchAgentRoute("GET", "door-codes"));
   assert.ok(matchAgentRoute("GET", "door-codes/audit"));

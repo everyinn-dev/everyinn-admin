@@ -547,7 +547,7 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
 
               {/* Door codes (AI receptionist vault, OD-4) */}
               {!isClosed && (
-                <DoorCodeCard bookingId={currentBooking.id} roomId={currentBooking.roomId} checkinAt={currentBooking.checkinAt} checkoutAt={currentBooking.checkoutAt} />
+                <DoorCodeCard bookingId={currentBooking.id} roomId={currentBooking.roomId} checkinAt={currentBooking.checkinAt} checkoutAt={currentBooking.checkoutAt} status={currentBooking.status} />
               )}
 
               {/* Pricing Info */}

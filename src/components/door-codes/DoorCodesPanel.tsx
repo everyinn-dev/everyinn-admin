@@ -11,6 +11,7 @@ import {
   type DoorCodeAuditTargetType,
   type DoorCodeGateItem,
   type DoorCodeLockboxItem,
+  type DoorCodeRoomItem,
 } from "@/lib/agentApi";
 import {
   addDaysYmd,
@@ -164,7 +165,21 @@ const AUDIT_ACTION_META: Record<DoorCodeAuditItem["action"], { label: string; cl
   lockbox_upsert: { label: "Đổi mã hộp khóa", cls: "bg-sky-50 text-sky-800 border-sky-200" },
   override_upsert: { label: "Đặt mã riêng đơn", cls: "bg-amber-50 text-amber-800 border-amber-200" },
   override_delete: { label: "Gỡ mã riêng đơn", cls: "bg-slate-100 text-slate-700 border-slate-200" },
+  room_code_create: { label: "Tạo mã phòng theo ngày", cls: "bg-sky-50 text-sky-800 border-sky-200" },
+  room_code_deactivate: { label: "Tắt mã phòng theo ngày", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+  reveal_set: { label: "Đặt giờ hiện mã", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  reveal_now: { label: "Hiện mã ngay", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+  checkin_request: { label: "Khách xin đến sớm", cls: "bg-purple-50 text-purple-800 border-purple-200" },
+  checkin_reveal: { label: "Khách xem mã", cls: "bg-slate-100 text-slate-700 border-slate-200" },
 };
+
+/** CI-2: each branch has its own gate code; rooms belong to one branch. */
+type BranchId = "prop-01" | "prop-02";
+const BRANCHES: ReadonlyArray<{ id: BranchId; label: string }> = [
+  { id: "prop-01", label: "Nguyễn Công Hoan" },
+  { id: "prop-02", label: "Cầm Bá Thước" },
+];
+const branchOfRoom = (roomId: string): BranchId => (roomId.startsWith("premier-") ? "prop-02" : "prop-01");
 
 export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
   isManager,
@@ -185,7 +200,20 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
   const [dailyFilter, setDailyFilter] = useState<DailyFilter>("all");
 
   // Shared vault state
-  const [gates, setGates] = useState<DoorCodeGateItem[]>([]);
+  const [branch, setBranch] = useState<BranchId>("prop-01");
+  const [allGates, setGates] = useState<DoorCodeGateItem[]>([]);
+  const gates = useMemo(() => allGates.filter((g) => (g.propertyId ?? "prop-01") === branch), [allGates, branch]);
+  const [roomCodes, setRoomCodes] = useState<DoorCodeRoomItem[]>([]);
+  // CI-2: room code for a period (manager only)
+  const [rcRoomId, setRcRoomId] = useState<string>("");
+  const [rcCode, setRcCode] = useState<string>("");
+  const [rcLabel, setRcLabel] = useState<string>("");
+  const [rcFrom, setRcFrom] = useState<string>(startDate);
+  const [rcTo, setRcTo] = useState<string>(startDate);
+  const [rcFromTime, setRcFromTime] = useState<string>("00:00");
+  const [rcToTime, setRcToTime] = useState<string>("23:59");
+  const [rcError, setRcError] = useState<string | null>(null);
+  const [rcSaving, setRcSaving] = useState<boolean>(false);
   const [lockboxes, setLockboxes] = useState<DoorCodeLockboxItem[]>([]);
   const [vaultLoading, setVaultLoading] = useState<boolean>(true);
   const [vaultError, setVaultError] = useState<string | null>(null);
@@ -261,10 +289,11 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
           overrideNoteInput.trim() ||
           gateCodeInput.trim() ||
           gateLabelInput.trim() ||
+          rcCode.trim() ||
           roomCodeInput.trim()),
     );
     onDirtyChange(dirty);
-  }, [isManager, overrideInput, overrideNoteInput, gateCodeInput, gateLabelInput, roomCodeInput, onDirtyChange]);
+  }, [isManager, overrideInput, overrideNoteInput, gateCodeInput, gateLabelInput, rcCode, roomCodeInput, onDirtyChange]);
 
   const loadVault = useCallback(async () => {
     setVaultLoading(true);
@@ -274,11 +303,12 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
       if (reveal) qs.set("reveal", "1");
       if (showInactiveGates) qs.set("all", "1");
       const query = qs.toString();
-      const res = await agentApi<{ gateCodes: DoorCodeGateItem[]; lockboxes: DoorCodeLockboxItem[] }>(
+      const res = await agentApi<{ gateCodes: DoorCodeGateItem[]; lockboxes: DoorCodeLockboxItem[]; roomCodes?: DoorCodeRoomItem[] }>(
         `door-codes${query ? `?${query}` : ""}`,
       );
       setGates(res.data?.gateCodes ?? []);
       setLockboxes(res.data?.lockboxes ?? []);
+      setRoomCodes(res.data?.roomCodes ?? []);
     } catch (err) {
       setVaultError(err instanceof AgentApiError ? err.message : "Không tải được kho mã cửa.");
     } finally {
@@ -593,10 +623,11 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
           label: gateLabelInput.trim() || undefined,
           validFrom,
           validUntil,
+          propertyId: branch,
         },
       });
       toast.success(
-        `Đã lưu mã cổng mới.${res.data?.releasedSchedules ? ` Đã gửi ${res.data.releasedSchedules} hướng dẫn đang chờ.` : ""}`,
+        `Đã lưu mã cổng ${BRANCHES.find((b) => b.id === branch)?.label ?? ""} mới.${res.data?.releasedSchedules ? ` Đã gửi ${res.data.releasedSchedules} hướng dẫn đang chờ.` : ""}`,
       );
       setGateCodeInput("");
       setGateLabelInput("");
@@ -620,6 +651,56 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
       onChanged?.();
     } catch (err) {
       toast.error(err instanceof AgentApiError ? err.message : "Không tắt được mã cổng.");
+    }
+  };
+
+  const handleCreateRoomCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isManager) return;
+    const normalized = normalizeDoorCode(rcCode);
+    if (!rcRoomId) {
+      setRcError("Chọn phòng.");
+      return;
+    }
+    if (!normalized) {
+      setRcError("Mã chỉ gồm số 0-9, * hoặc #, dài 3 đến 12 ký tự.");
+      return;
+    }
+    const range = vnDateRangeToIso(rcFrom, rcTo, rcFromTime, rcToTime);
+    if (!range) {
+      setRcError("Thời điểm kết thúc phải sau thời điểm bắt đầu.");
+      return;
+    }
+    setRcSaving(true);
+    setRcError(null);
+    try {
+      const res = await agentApi<{ releasedSchedules?: number }>("door-codes/room", {
+        method: "POST",
+        body: { roomId: rcRoomId, code: normalized, label: rcLabel.trim() || undefined, ...range },
+      });
+      toast.success(`Đã lưu mã phòng theo khoảng ngày.${res.data?.releasedSchedules ? ` Đã gửi ${res.data.releasedSchedules} hướng dẫn đang chờ.` : ""}`);
+      setRcCode("");
+      setRcLabel("");
+      await Promise.all([loadVault(), resolveBookingsForDay(dayBookingRows, reveal)]);
+      onChanged?.();
+    } catch (err) {
+      const msg = err instanceof AgentApiError ? err.message : "Không lưu được mã phòng.";
+      setRcError(msg);
+      toast.error(msg);
+    } finally {
+      setRcSaving(false);
+    }
+  };
+
+  const handleDeactivateRoomCode = async (id: string) => {
+    if (!isManager) return;
+    try {
+      await agentApi(`door-codes/room/${encodeURIComponent(id)}/deactivate`, { method: "POST" });
+      toast.success("Đã tắt mã phòng theo ngày. Phòng quay lại mã hộp khóa cố định.");
+      await Promise.all([loadVault(), resolveBookingsForDay(dayBookingRows, reveal)]);
+      onChanged?.();
+    } catch (err) {
+      toast.error(err instanceof AgentApiError ? err.message : "Không tắt được mã phòng.");
     }
   };
 
@@ -750,6 +831,18 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-2">
+          <select
+            value={branch}
+            onChange={(e) => setBranch(e.target.value as BranchId)}
+            aria-label="Chi nhánh"
+            className="px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 min-h-[38px] cursor-pointer"
+          >
+            {BRANCHES.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             aria-pressed={reveal}
@@ -1300,9 +1393,11 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold text-slate-900">Tạo mã cổng dùng chung</h3>
+                    <h3 className="text-sm font-extrabold text-slate-900">
+                      Tạo mã cổng · {BRANCHES.find((b) => b.id === branch)?.label}
+                    </h3>
                     <p className="text-xs text-slate-500">
-                      Áp dụng cho tất cả booking trong khoảng ngày chọn (trừ booking đã đặt mã riêng).
+                      Áp dụng cho các booking của chi nhánh này trong khoảng thời gian chọn (trừ booking đã đặt mã riêng).
                     </p>
                   </div>
                   <button
@@ -1494,7 +1589,9 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
             {/* Gate Codes History / Active List */}
             <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-extrabold text-slate-900">Danh sách mã cổng</h3>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Mã cổng · {BRANCHES.find((b) => b.id === branch)?.label}
+                </h3>
                 <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1561,7 +1658,7 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
             </div>
 
             <ul className="divide-y divide-slate-100">
-              {lockboxRooms(lockboxes).map((room) => {
+              {lockboxRooms(lockboxes).filter((room) => branchOfRoom(room.id) === branch).map((room) => {
                 const box = lockboxByRoomId.get(room.id);
                 const isEditing = editingRoomId === room.id;
                 return (
@@ -1642,6 +1739,107 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
                 );
               })}
             </ul>
+
+            {/* CI-2: room codes for a period */}
+            <div className="pt-3 border-t border-slate-200 space-y-2.5">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Mã phòng theo khoảng thời gian</h3>
+                <p className="text-xs text-slate-500">
+                  Trong khoảng này dùng mã dưới đây thay cho mã hộp khóa cố định; hết khoảng tự quay lại mã cố định.
+                </p>
+              </div>
+              {isManager && (
+                <form onSubmit={(e) => void handleCreateRoomCode(e)} className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      value={rcRoomId}
+                      onChange={(e) => setRcRoomId(e.target.value)}
+                      aria-label="Phòng"
+                      className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+                    >
+                      <option value="">Chọn phòng…</option>
+                      {lockboxRooms(lockboxes)
+                        .filter((r) => branchOfRoom(r.id) === branch)
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.label}
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      value={rcCode}
+                      onChange={(e) => setRcCode(e.target.value)}
+                      placeholder="Mã (VD: 1234#)"
+                      inputMode="tel"
+                      className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-base sm:text-sm font-mono"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
+                    <label className="space-y-1">
+                      <span>Từ</span>
+                      <div className="flex gap-1">
+                        <input type="date" value={rcFrom} onChange={(e) => setRcFrom(e.target.value)} className="min-w-0 flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" />
+                        <input type="time" step={300} value={rcFromTime} onChange={(e) => setRcFromTime(e.target.value)} className="w-[5.5rem] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm tabular-nums" />
+                      </div>
+                    </label>
+                    <label className="space-y-1">
+                      <span>Đến</span>
+                      <div className="flex gap-1">
+                        <input type="date" value={rcTo} onChange={(e) => setRcTo(e.target.value)} className="min-w-0 flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" />
+                        <input type="time" step={300} value={rcToTime} onChange={(e) => setRcToTime(e.target.value)} className="w-[5.5rem] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm tabular-nums" />
+                      </div>
+                    </label>
+                  </div>
+                  <input
+                    value={rcLabel}
+                    onChange={(e) => setRcLabel(e.target.value)}
+                    placeholder="Ghi chú (tuỳ chọn, VD: Đổi ổ khoá tháng 12)"
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                  />
+                  {rcError && <p className="text-xs font-semibold text-rose-700">{rcError}</p>}
+                  <div className="flex justify-end">
+                    <Button type="submit" isLoading={rcSaving} disabled={!rcCode.trim() || !rcRoomId}>
+                      Lưu mã phòng
+                    </Button>
+                  </div>
+                </form>
+              )}
+              {(() => {
+                const list = roomCodes.filter((r) => branchOfRoom(r.roomId) === branch && (showInactiveGates || r.state !== "inactive"));
+                if (list.length === 0) return <p className="text-xs text-slate-500">Chưa có mã phòng theo khoảng thời gian.</p>;
+                return (
+                  <ul className="divide-y divide-slate-100">
+                    {list.map((r) => {
+                      const badge = STATE_BADGE[r.state];
+                      return (
+                        <li key={r.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0 text-xs">
+                            <p className="font-bold text-slate-800">
+                              {ROOM_BY_ID.get(r.roomId)?.label ?? r.roomNumber}{" "}
+                              <span className="font-mono">{reveal ? r.code : "••••"}</span>{" "}
+                              <span className={`ml-1 px-1.5 py-0.5 rounded-full border text-[10px] ${badge.cls}`}>{badge.label}</span>
+                            </p>
+                            <p className="text-slate-500 tabular-nums">
+                              {formatVnTime(r.validFrom)} → {r.validUntil ? formatVnTime(r.validUntil) : "không hạn"}
+                              {r.label ? ` · ${r.label}` : ""}
+                            </p>
+                          </div>
+                          {isManager && r.state !== "inactive" && r.state !== "expired" && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeactivateRoomCode(r.id)}
+                              className="px-2 py-1 rounded-lg text-[11px] font-bold text-rose-700 border border-rose-200 bg-rose-50 hover:bg-rose-100 cursor-pointer shrink-0"
+                            >
+                              Ngưng dùng
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
+            </div>
           </div>
         </div>
       )}
@@ -1661,6 +1859,8 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
                   { id: "gate", label: "Mã cổng" },
                   { id: "booking_override", label: "Mã riêng booking" },
                   { id: "lockbox", label: "Hộp khóa" },
+                  { id: "room_code", label: "Mã phòng theo ngày" },
+                  { id: "booking", label: "Hiện mã / link" },
                 ] as const
               ).map((chip) => (
                 <button

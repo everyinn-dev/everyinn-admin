@@ -93,8 +93,11 @@ test("isManagerOnlyDoorCodeRoute allows receptionist reads and blocks writes & a
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/gate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/gate/gc_1/deactivate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("PUT", "door-codes/lockbox/haven-101"), true);
-  assert.equal(isManagerOnlyDoorCodeRoute("PUT", "bookings/EI-100/door-code"), true);
-  assert.equal(isManagerOnlyDoorCodeRoute("DELETE", "bookings/EI-100/door-code"), true);
+  // CI-2: booking-level codes / reveal times are for receptionists too; room codes per period are vault (manager)
+  assert.equal(isManagerOnlyDoorCodeRoute("PUT", "bookings/EI-100/door-code"), false);
+  assert.equal(isManagerOnlyDoorCodeRoute("DELETE", "bookings/EI-100/door-code"), false);
+  assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/room"), true);
+  assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/room/room_abcdef12/deactivate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("GET", "door-codes/audit"), true);
 
   // /api/agent/* boundary for receptionist: door-code read/resolve + daily ops state/guide/housekeeping actions
@@ -112,6 +115,12 @@ test("isManagerOnlyDoorCodeRoute allows receptionist reads and blocks writes & a
   assert.equal(isReceptionistAllowedAgentRoute("GET", "runs"), false);
   assert.equal(isReceptionistAllowedAgentRoute("GET", "md/rules"), false);
   assert.equal(isReceptionistAllowedAgentRoute("POST", "door-codes/gate"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("POST", "door-codes/room"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("PUT", "door-codes/lockbox/haven-101"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("PUT", "bookings/EI-100/door-code"), true);
+  assert.equal(isReceptionistAllowedAgentRoute("DELETE", "bookings/EI-100/door-code"), true);
+  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/door-code/reveal-now"), true);
+  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/checkin-link"), true);
   assert.equal(isReceptionistAllowedAgentRoute("GET", "door-codes/audit"), false);
 });
 
@@ -169,4 +178,13 @@ test("buildDoorCodeAuditDescriptor logs secret-safe masked audit entries and nev
   assert.equal(deniedAudit?.eventType, "door_code.access_denied");
   assert.equal(deniedAudit?.payload.role, "receptionist");
   assert.ok(!JSON.stringify(deniedAudit).includes("7777#"));
+});
+
+test("CI-2: VN datetime-local helpers round-trip and round to 5 minutes", async () => {
+  const { isoToVnLocalInput, vnLocalInputToIso, formatVnRevealTime } = await import("../src/lib/doorCodeUtils.ts");
+  assert.equal(isoToVnLocalInput("2026-12-10T07:00:00.000Z"), "2026-12-10T14:00");
+  assert.equal(vnLocalInputToIso("2026-12-10T14:03"), "2026-12-10T07:00:00.000Z");
+  assert.equal(vnLocalInputToIso("bad"), null);
+  assert.equal(isoToVnLocalInput(null), "");
+  assert.equal(formatVnRevealTime("2026-12-10T07:00:00.000Z"), "14:00 T5 10/12");
 });

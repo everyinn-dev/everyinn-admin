@@ -17,7 +17,13 @@ export const AGENT_ROUTES: ReadonlyArray<{ method: Method; pattern: RegExp; time
   { method: "POST", pattern: /^door-codes\/gate$/ },
   { method: "POST", pattern: /^door-codes\/resolve-batch$/ },
   { method: "POST", pattern: new RegExp(`^door-codes/gate/${SEG}/deactivate$`) },
-  { method: "PUT", pattern: /^door-codes\/lockbox\/[a-z]{3,5}-\d{3}$/ },
+  // MP-5: "haven-101", "sig-102", "premier-pre00" (same shape as agent-core's roomId param)
+  { method: "PUT", pattern: /^door-codes\/lockbox\/[a-z]{3,8}-(\d{3}|pre\d{2})$/ },
+  // CI-2: room codes per period + booking reveal / check-in link
+  { method: "POST", pattern: /^door-codes\/room$/ },
+  { method: "POST", pattern: /^door-codes\/room\/room_[A-Za-z0-9-]{8,64}\/deactivate$/ },
+  { method: "POST", pattern: new RegExp(`^bookings/${SEG}/door-code/reveal-now$`) },
+  { method: "POST", pattern: new RegExp(`^bookings/${SEG}/checkin-link$`) },
   { method: "GET", pattern: new RegExp(`^bookings/${SEG}/door-code$`) },
   { method: "PUT", pattern: new RegExp(`^bookings/${SEG}/door-code$`) },
   { method: "DELETE", pattern: new RegExp(`^bookings/${SEG}/door-code$`) },
