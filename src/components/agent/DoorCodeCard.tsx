@@ -250,7 +250,7 @@ export function DoorCodeCard({
   const hasOwn = Boolean(gateOwn || roomSource === "override" || data?.reveal?.gateCustom || data?.reveal?.roomCustom);
   const canLink = !status || status === "confirmed" || status === "checked_in";
   const rv = data?.reveal;
-  const btn = "px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+  const btn = "min-h-10 sm:min-h-0 px-3 sm:px-2.5 py-2 sm:py-1.5 rounded-lg border text-xs sm:text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 
   const codeTile = (
     key: "gate" | "lockbox",
@@ -308,7 +308,7 @@ export function DoorCodeCard({
           <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">Mã cửa</span>
           {hasOwn && <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300">Đã chỉnh riêng</span>}
         </div>
-        <button type="button" onClick={() => setReveal((v) => !v)} className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">
+        <button type="button" onClick={() => setReveal((v) => !v)} className="py-2 -my-2 px-1 text-xs sm:text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer">
           {reveal ? "Ẩn mã" : "Hiện mã"}
         </button>
       </div>
@@ -413,7 +413,7 @@ export function DoorCodeCard({
             onChange={(e) => setNote(e.target.value)}
             maxLength={200}
             placeholder="Ghi chú cho lễ tân (tuỳ chọn)"
-            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+            className="w-full px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 text-base sm:text-xs bg-white"
           />
           <div className="flex justify-end gap-1.5">
             <button type="button" onClick={() => setEditing(false)} className={`${btn} bg-white text-slate-600 border-slate-300`}>
@@ -432,7 +432,7 @@ export function DoorCodeCard({
             type="button"
             disabled={!!busy}
             onClick={() => void copyMessage()}
-            className={`${btn} bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700`}
+            className={`${btn} w-full sm:w-auto bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700`}
           >
             {busy === "link" ? "Đang tạo…" : copiedKey === "msg" ? "✓ Đã sao chép" : "📋 Sao chép tin nhắn + link check-in"}
           </button>
@@ -440,7 +440,7 @@ export function DoorCodeCard({
             Mở trang khách ↗
           </button>
           {link && (
-            <button type="button" disabled={!!busy} onClick={() => void copyMessage(true)} className="text-[11px] font-semibold text-slate-500 hover:text-rose-700 hover:underline cursor-pointer">
+            <button type="button" disabled={!!busy} onClick={() => void copyMessage(true)} className="py-2 px-1 text-xs sm:text-[11px] font-semibold text-slate-500 hover:text-rose-700 hover:underline cursor-pointer">
               Đổi link (gửi nhầm người)
             </button>
           )}
