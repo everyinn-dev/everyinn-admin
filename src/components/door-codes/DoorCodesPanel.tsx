@@ -1750,54 +1750,78 @@ export const DoorCodesPanel: React.FC<DoorCodesPanelProps> = ({
               </div>
               {isManager && (
                 <form onSubmit={(e) => void handleCreateRoomCode(e)} className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={rcRoomId}
-                      onChange={(e) => setRcRoomId(e.target.value)}
-                      aria-label="Phòng"
-                      className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                    >
-                      <option value="">Chọn phòng…</option>
-                      {lockboxRooms(lockboxes)
-                        .filter((r) => branchOfRoom(r.id) === branch)
-                        .map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.label}
-                          </option>
-                        ))}
-                    </select>
-                    <input
-                      value={rcCode}
-                      onChange={(e) => setRcCode(e.target.value)}
-                      placeholder="Mã (VD: 1234#)"
-                      inputMode="tel"
-                      className="px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-base sm:text-sm font-mono"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-bold text-slate-600 mb-1">Phòng</span>
+                      <select
+                        value={rcRoomId}
+                        onChange={(e) => setRcRoomId(e.target.value)}
+                        className="w-full min-w-0 h-11 sm:h-9 px-3 rounded-lg border border-slate-300 bg-white text-base sm:text-sm"
+                      >
+                        <option value="">Chọn phòng…</option>
+                        {lockboxRooms(lockboxes)
+                          .filter((r) => branchOfRoom(r.id) === branch)
+                          .map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.label}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-bold text-slate-600 mb-1">Mã hộp khoá</span>
+                      <input
+                        value={rcCode}
+                        onChange={(e) => setRcCode(e.target.value)}
+                        placeholder="VD: 1234#"
+                        inputMode="tel"
+                        autoComplete="off"
+                        className="w-full min-w-0 h-11 sm:h-9 px-3 rounded-lg border border-slate-300 bg-white text-base sm:text-sm font-mono"
+                      />
+                    </label>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-600">
-                    <label className="space-y-1">
-                      <span>Từ</span>
-                      <div className="flex gap-1">
-                        <input type="date" value={rcFrom} onChange={(e) => setRcFrom(e.target.value)} className="min-w-0 flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" />
-                        <input type="time" step={300} value={rcFromTime} onChange={(e) => setRcFromTime(e.target.value)} className="w-[5.5rem] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm tabular-nums" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {(
+                      [
+                        ["Từ", rcFrom, setRcFrom, rcFromTime, setRcFromTime],
+                        ["Đến", rcTo, setRcTo, rcToTime, setRcToTime],
+                      ] as const
+                    ).map(([label, d, setD, t, setT]) => (
+                      <div key={label} className="min-w-0">
+                        <span className="block text-[11px] font-bold text-slate-600 mb-1">{label}</span>
+                        <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-1.5">
+                          <input
+                            type="date"
+                            aria-label={`${label} ngày`}
+                            value={d}
+                            min={label === "Đến" ? rcFrom : undefined}
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              setD(e.target.value);
+                              if (label === "Từ" && rcTo < e.target.value) setRcTo(e.target.value);
+                            }}
+                            className="w-full min-w-0 h-11 sm:h-9 px-3 rounded-lg border border-slate-300 bg-white text-base sm:text-sm tabular-nums"
+                          />
+                          <input
+                            type="time"
+                            aria-label={`${label} giờ`}
+                            step={300}
+                            value={t}
+                            onChange={(e) => setT(e.target.value)}
+                            className="w-full min-w-0 h-11 sm:h-9 px-2 rounded-lg border border-slate-300 bg-white text-base sm:text-sm tabular-nums"
+                          />
+                        </div>
                       </div>
-                    </label>
-                    <label className="space-y-1">
-                      <span>Đến</span>
-                      <div className="flex gap-1">
-                        <input type="date" value={rcTo} onChange={(e) => setRcTo(e.target.value)} className="min-w-0 flex-1 px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" />
-                        <input type="time" step={300} value={rcToTime} onChange={(e) => setRcToTime(e.target.value)} className="w-[5.5rem] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-sm tabular-nums" />
-                      </div>
-                    </label>
+                    ))}
                   </div>
                   <input
                     value={rcLabel}
                     onChange={(e) => setRcLabel(e.target.value)}
                     placeholder="Ghi chú (tuỳ chọn, VD: Đổi ổ khoá tháng 12)"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    className="w-full min-w-0 h-11 sm:h-9 px-3 rounded-lg border border-slate-300 bg-white text-base sm:text-xs"
                   />
                   {rcError && <p className="text-xs font-semibold text-rose-700">{rcError}</p>}
-                  <div className="flex justify-end">
+                  <div className="flex justify-end [&>button]:w-full sm:[&>button]:w-auto">
                     <Button type="submit" isLoading={rcSaving} disabled={!rcCode.trim() || !rcRoomId}>
                       Lưu mã phòng
                     </Button>

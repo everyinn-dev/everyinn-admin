@@ -116,3 +116,28 @@ body {
   animation: toastSlideOutRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+
+/* Mobile form guard (unlayered so it beats Tailwind utilities):
+   - iOS Safari zooms the page when a field under 16px gets focus, which then breaks layouts.
+   - Safari's native date/time controls keep their own min width and overflow narrow grids. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 2.75rem;
+  }
+}
+input[type="date"]::-webkit-date-and-time-value,
+input[type="time"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: left;
+}
