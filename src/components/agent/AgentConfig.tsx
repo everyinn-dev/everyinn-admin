@@ -150,7 +150,7 @@ function PersonaTab({ settings, onSaved }: { settings: AgentSettings; onSaved: (
             <input type="checkbox" checked={f.quietHours.enabled} onChange={(e) => setF({ ...f, quietHours: { ...f.quietHours, enabled: e.target.checked } })} />
             Tự động bật mỗi ngày
           </label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 [&>*]:min-w-0">
             <label className="space-y-1">
               <span className={label}>Từ</span>
               <input type="time" className={input} value={f.quietHours.start} onChange={(e) => setF({ ...f, quietHours: { ...f.quietHours, start: e.target.value } })} />
@@ -159,7 +159,7 @@ function PersonaTab({ settings, onSaved }: { settings: AgentSettings; onSaved: (
               <span className={label}>Đến</span>
               <input type="time" className={input} value={f.quietHours.end} onChange={(e) => setF({ ...f, quietHours: { ...f.quietHours, end: e.target.value } })} />
             </label>
-            <label className="space-y-1">
+            <label className="space-y-1 col-span-2 sm:col-span-1">
               <span className={label}>Giữ thêm (phút)</span>
               <input type="number" className={input} value={f.quietHours.holdBufferMinutes} onChange={(e) => setF({ ...f, quietHours: { ...f.quietHours, holdBufferMinutes: Number(e.target.value) } })} />
             </label>
@@ -974,7 +974,7 @@ function ToolsTab({ settings, onSaved }: { settings: AgentSettings; onSaved: (s:
         <p className="text-sm font-black text-slate-800">✈️ Người được duyệt trên Telegram</p>
         <p className="text-[11px] text-slate-500">Mỗi người gõ <code>/whoami</code> trong nhóm Telegram để lấy ID, rồi thêm ở đây (ID nhân viên = ID đăng nhập Admin).</p>
         {rows.map((r, i) => (
-          <div key={i} className="grid grid-cols-[1fr_70px_110px_1fr_auto] gap-1.5 items-center">
+          <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_70px_110px_1fr_auto] gap-1.5 items-center [&>*]:min-w-0 pb-2 sm:pb-0 border-b border-slate-100 sm:border-0">
             <input className={`${input} font-mono`} placeholder="Telegram ID" value={r.tg} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, tg: e.target.value } : x)))} />
             <input className={input} placeholder="Staff ID" value={r.staffId} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, staffId: Number(e.target.value) } : x)))} />
             <select className={input} value={r.role} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, role: e.target.value as "manager" | "receptionist" } : x)))}>
@@ -982,7 +982,7 @@ function ToolsTab({ settings, onSaved }: { settings: AgentSettings; onSaved: (s:
               <option value="receptionist">receptionist</option>
             </select>
             <input className={input} placeholder="Tên" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-            <button onClick={() => setRows(rows.filter((_, j) => j !== i))} className="text-xs font-bold text-rose-700">
+            <button onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Xoá dòng" className="h-10 w-10 sm:h-auto sm:w-auto rounded-lg text-xs font-bold text-rose-700 hover:bg-rose-50">
               ✕
             </button>
           </div>

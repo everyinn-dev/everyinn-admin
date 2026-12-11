@@ -723,7 +723,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                           ? `${g} khách (Phụ thu +${((g - 2) * 150).toLocaleString("vi-VN")}k/đêm)`
                           : `${g} khách (Tiêu chuẩn)`
                       }
-                      className={`w-8 h-7 rounded-lg text-xs font-bold transition-all ${
+                      className={`w-10 h-10 sm:w-8 sm:h-7 rounded-lg text-xs font-bold transition-all ${
                         active
                           ? "bg-emerald-600 text-white shadow-xs"
                           : disabled

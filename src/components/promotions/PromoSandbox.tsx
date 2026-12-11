@@ -144,7 +144,7 @@ export function PromoSandbox() {
           </label>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 [&>*]:min-w-0">
           <label className="text-[11px] font-bold text-slate-700">
             {kind === "overnight" ? "Đêm" : kind === "dayuse" ? "Nhận phòng (15h)" : "Ngày"}
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`mt-1 ${input}`} />

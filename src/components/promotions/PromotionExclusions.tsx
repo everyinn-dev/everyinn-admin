@@ -33,7 +33,7 @@ export function BlackoutPicker({ value, onChange }: { value: string[]; onChange:
   };
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end [&>*]:min-w-0">
         <label className="text-[11px] font-bold text-slate-700">
           Từ ngày
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1 w-full rounded-lg bg-white border border-slate-300 px-2 py-1.5 text-xs font-semibold" />
@@ -42,7 +42,7 @@ export function BlackoutPicker({ value, onChange }: { value: string[]; onChange:
           Đến ngày <span className="font-normal text-slate-500">(tuỳ chọn)</span>
           <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="mt-1 w-full rounded-lg bg-white border border-slate-300 px-2 py-1.5 text-xs font-semibold" />
         </label>
-        <button type="button" onClick={add} disabled={!from} className="col-span-2 sm:col-span-1 h-[34px] px-3 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-40">
+        <button type="button" onClick={add} disabled={!from} className="min-[400px]:col-span-2 sm:col-span-1 h-11 sm:h-[34px] px-3 rounded-lg bg-slate-900 text-white text-xs font-bold disabled:opacity-40">
           + Thêm
         </button>
       </div>

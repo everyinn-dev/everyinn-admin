@@ -351,7 +351,7 @@ const HoursInput: React.FC<{ value: string; onChange: (v: string) => void }> = (
   };
   return (
     <div className="flex items-center gap-1">
-      <button type="button" aria-label="Giảm 0,5 giờ" className="h-9 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(-30)}>
+      <button type="button" aria-label="Giảm 0,5 giờ" className="h-10 w-10 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(-30)}>
         −
       </button>
       <input
@@ -361,7 +361,7 @@ const HoursInput: React.FC<{ value: string; onChange: (v: string) => void }> = (
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <button type="button" aria-label="Tăng 0,5 giờ" className="h-9 w-8 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(30)}>
+      <button type="button" aria-label="Tăng 0,5 giờ" className="h-10 w-10 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(30)}>
         +
       </button>
       <span className="text-xs text-slate-500">giờ</span>
