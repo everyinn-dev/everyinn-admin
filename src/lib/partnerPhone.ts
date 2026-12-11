@@ -6,16 +6,18 @@
  */
 
 /**
- * Vietnamese phone → the stored form: digits only, a leading country code 84 → 0, a 9-digit number without its
- * leading 0 gets it back. Returns null unless the result has 9–11 digits.
- *   "+84 90 123 4567" → "0901234567" · "84901234567" → "0901234567" · "901234567" → "0901234567"
+ * Vietnamese phone → the stored form "0xxxxxxxxx" (10 digits): spaces / dots / dashes / brackets dropped, the country
+ * code in any form ("+84", "84", "0084", and "+84 0…" with the stray trunk 0) → 0, a 9-digit number gets its 0 back.
+ *   "+84 90 123 4567" → "0901234567" · "+84 0901 234 567" → "0901234567" · "0084901234567" → "0901234567"
  */
 export function normalizeVnPhone(raw: unknown): string | null {
   if (typeof raw !== "string" && typeof raw !== "number") return null;
   const text = String(raw).trim();
   if (!text || text.length > 32 || /[a-z]/i.test(text)) return null;
   let d = text.replace(/\D/g, "");
-  if (/^84\d{9,10}$/.test(d)) d = `0${d.slice(2)}`;
-  else if (/^[1-9]\d{8}$/.test(d)) d = `0${d}`;
-  return /^\d{9,11}$/.test(d) ? d : null;
+  if (text.startsWith("+") || d.startsWith("00")) d = d.replace(/^00/, "");
+  if (d.startsWith("84") && d.length >= 11) d = d.slice(2);
+  if (!d.startsWith("0")) d = `0${d}`;
+  d = d.replace(/^0+/, "0");
+  return /^0[1-9]\d{8,9}$/.test(d) ? d : null;
 }

@@ -320,7 +320,7 @@ export const RoomLockDetailDrawer: React.FC<RoomLockDetailDrawerProps> = ({
           {editing && (
             <div className="p-3.5 rounded-xl bg-white border border-amber-300 space-y-2.5 shadow-xs">
               <div className="text-[10px] uppercase font-bold text-amber-900">Gia hạn / Sửa lịch khoá</div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 [&>*]:min-w-0">
                 <label className="space-y-0.5">
                   <span className="text-[10px] text-slate-500 font-semibold">Ngày mở phòng</span>
                   <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs" />

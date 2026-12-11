@@ -23,7 +23,7 @@ export const Button: React.FC<ButtonProps> = ({
     "inline-flex items-center justify-center font-medium rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white disabled:opacity-50 disabled:cursor-not-allowed select-none active:scale-[0.98]";
 
   const sizeStyles = {
-    sm: "px-3 py-1.5 text-xs gap-1.5",
+    sm: "px-3 py-1.5 text-xs gap-1.5 min-h-10 sm:min-h-0",
     md: "px-4 py-2.5 text-sm gap-2",
     lg: "px-6 py-3 text-base gap-2.5 font-semibold",
   };

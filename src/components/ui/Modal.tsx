@@ -40,14 +40,15 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
       <div
-        className={`relative w-full ${maxWidthClass} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]`}
+        className={`relative w-full ${maxWidthClass} bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]`}
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h2 className="text-base font-bold text-slate-900 tracking-tight">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-lg bg-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-300 flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
+            aria-label="Đóng"
+            className="w-10 h-10 sm:w-7 sm:h-7 rounded-lg bg-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-300 flex items-center justify-center transition-colors text-sm font-bold cursor-pointer"
           >
             ✕
           </button>

@@ -1,3 +1,4 @@
+import { normalizeVnPhone } from "./partnerPhone.ts";
 /**
  * Guest-block autofill rules shared by the create-booking forms (BookingForm, HoldBookingFormStep).
  * Pure functions so they are unit-testable (test/guestAutofill.test.mjs); the React glue lives in
@@ -60,9 +61,7 @@ export function profileToFields(p: AutofillProfile): GuestFields {
 
 /** "+84 912.345.678" / "84912345678" / "0912345678" → "0912345678" (digits only, national). */
 export function nationalDigits(phone: string | null | undefined): string {
-  const d = (phone ?? "").replace(/\D/g, "");
-  if (d.startsWith("84") && d.length === 11) return `0${d.slice(2)}`;
-  return d;
+  return normalizeVnPhone(phone ?? "") ?? (phone ?? "").replace(/\D/g, "");
 }
 
 export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {

@@ -11,7 +11,7 @@ const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8")
 const code = (p) => src(p).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
 // ── phone normalization ────────────────────────────────────────────────────
-test("normalizeVnPhone: digits only, 84 → 0, 9–11 digits", () => {
+test("normalizeVnPhone: any spacing / +84 / 84 / 0084 / \"+84 0…\" → 0 + 9–10 digits", () => {
   assert.equal(normalizeVnPhone("0901234567"), "0901234567");
   assert.equal(normalizeVnPhone("+84 90 123 4567"), "0901234567");
   assert.equal(normalizeVnPhone("84901234567"), "0901234567");
@@ -19,13 +19,17 @@ test("normalizeVnPhone: digits only, 84 → 0, 9–11 digits", () => {
   assert.equal(normalizeVnPhone("901234567"), "0901234567");
   assert.equal(normalizeVnPhone("845123456"), "0845123456"); // 9 digits starting 84 = a mobile without its 0, not a country code
   assert.equal(normalizeVnPhone("02838123456"), "02838123456"); // 11-digit landline
-  assert.equal(normalizeVnPhone("8402838123456"), null); // 13 digits
+  assert.equal(normalizeVnPhone("8402838123456"), "02838123456"); // +84 then the landline with its trunk 0
+  assert.equal(normalizeVnPhone("+84 0908 736 251"), "0908736251"); // stray trunk 0 after +84 (was "00908736251")
+  assert.equal(normalizeVnPhone("0084 908 736 251"), "0908736251");
+  assert.equal(normalizeVnPhone("(0908) 736-251"), "0908736251");
+  assert.equal(normalizeVnPhone("84123456789012"), null); // too long
   assert.equal(normalizeVnPhone("12345"), null);
   assert.equal(normalizeVnPhone("manor_partner"), null);
   assert.equal(normalizeVnPhone(""), null);
   assert.equal(normalizeVnPhone(undefined), null);
   assert.equal(normalizeVnPhone({ phone: "0901234567" }), null);
-  for (const raw of ["0901234567", "+84 90 123 4567", "84901234567", "901234567", "845123456", "12345", "abc"]) {
+  for (const raw of ["0901234567", "+84 90 123 4567", "84901234567", "901234567", "845123456", "12345", "abc", "+84 0908 736 251", "0084908736251"]) {
     assert.equal(scriptNormalize(raw), normalizeVnPhone(raw), `script mirror differs for ${raw}`);
   }
 });
@@ -86,10 +90,11 @@ test("service fee line only when serviceFee > 0", () => {
 });
 
 // ── upsert-staff ─────────────────────────────────────────────────────────────
-test("upsert-staff stores a partner phone normalized; staff logins unchanged", () => {
+test("upsert-staff stores every phone login normalized (0…); login names unchanged", () => {
   const hash = "$2b$10$abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV";
   assert.match(buildUpsertStaffSql({ phone: "+84 909 000 009", passwordHash: hash, fullName: "Đối tác A", role: "partner" }), /VALUES \('0909000009'/);
   assert.match(buildUpsertStaffSql({ phone: "manor_partner", passwordHash: hash, fullName: "Legacy", role: "partner" }), /VALUES \('manor_partner'/);
-  assert.throws(() => buildUpsertStaffSql({ phone: "12345678", passwordHash: hash, fullName: "X", role: "partner" }), /9-11 digits/);
-  assert.match(buildUpsertStaffSql({ phone: "+84909000001", passwordHash: hash, fullName: "Lễ tân", role: "receptionist" }), /VALUES \('\+84909000001'/);
+  assert.throws(() => buildUpsertStaffSql({ phone: "12345678", passwordHash: hash, fullName: "X", role: "partner" }), /Vietnamese number/);
+  assert.match(buildUpsertStaffSql({ phone: "+84909000001", passwordHash: hash, fullName: "Lễ tân", role: "receptionist" }), /VALUES \('0909000001'/);
+  assert.match(buildUpsertStaffSql({ phone: "+84 0909 000 002", passwordHash: hash, fullName: "Dọn phòng", role: "housekeeping" }), /VALUES \('0909000002'/);
 });

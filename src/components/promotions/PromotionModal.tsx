@@ -630,7 +630,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 [&>*]:min-w-0">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Từ ngày</label>
               <input

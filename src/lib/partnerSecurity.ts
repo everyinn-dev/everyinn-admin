@@ -163,6 +163,8 @@ export async function attemptLogin(input: LoginInput): Promise<LoginResult> {
     db.prepare("SELECT id, phone, password_hash, full_name, role FROM staff WHERE phone = ? AND is_active = 1 LIMIT 1").bind(login).first<LoginRow>();
   let row = await find(clean);
   if (!row && normalized && normalized !== clean) row = await find(normalized);
+  // older rows typed as +84… (before every role was normalized) still log in
+  if (!row && normalized) row = await find(`+84${normalized.slice(1)}`);
 
   const valid = await input.verify(input.password, row?.password_hash ?? DUMMY_BCRYPT_HASH);
   if (!row || !valid) {

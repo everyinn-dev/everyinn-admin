@@ -46,14 +46,16 @@ export function quoteSql(value) {
   return `'${s.replaceAll("'", "''")}'`;
 }
 
-/** Mirror of src/lib/partnerPhone.ts normalizeVnPhone (digits, 84 → 0, 9–11 digits) — keep the two in sync. */
+/** Mirror of src/lib/partnerPhone.ts normalizeVnPhone ("+84 0…" / 0084 / 84 / spaces → 0xxxxxxxxx) — keep the two in sync. */
 export function normalizeVnPhone(raw) {
   const text = String(raw ?? "").trim();
   if (!text || text.length > 32 || /[a-z]/i.test(text)) return null;
   let d = text.replace(/\D/g, "");
-  if (/^84\d{9,10}$/.test(d)) d = `0${d.slice(2)}`;
-  else if (/^[1-9]\d{8}$/.test(d)) d = `0${d}`;
-  return /^\d{9,11}$/.test(d) ? d : null;
+  if (text.startsWith("+") || d.startsWith("00")) d = d.replace(/^00/, "");
+  if (d.startsWith("84") && d.length >= 11) d = d.slice(2);
+  if (!d.startsWith("0")) d = `0${d}`;
+  d = d.replace(/^0+/, "0");
+  return /^0[1-9]\d{8,9}$/.test(d) ? d : null;
 }
 
 export function buildUpsertStaffSql({
@@ -67,11 +69,11 @@ export function buildUpsertStaffSql({
   // name (letter first, 3-32 of a-z 0-9 . _ -). The login route lowercases ids that contain letters.
   const rawLogin = String(phone ?? "").trim();
   let cleanPhone = /[a-z]/i.test(rawLogin) ? rawLogin.toLowerCase() : rawLogin;
-  // PTN-L: a partner's phone is its login on the landing too — store the normalized form the lookups use
-  if (role === "partner" && !/[a-z]/i.test(rawLogin)) {
+  // Every phone login (staff, partner, housekeeping) is stored in the one form the login lookup tries: 0xxxxxxxxx
+  if (!/[a-z]/i.test(rawLogin)) {
     const normalized = normalizeVnPhone(rawLogin);
-    if (!normalized) throw new Error(`Invalid login "${rawLogin}" (a partner phone must be a Vietnamese number of 9-11 digits).`);
-    cleanPhone = normalized;
+    if (!normalized && role === "partner") throw new Error(`Invalid login "${rawLogin}" (a partner phone must be a Vietnamese number, e.g. 0906 123 456 or +84 906 123 456).`);
+    if (normalized) cleanPhone = normalized;
   }
   if (!/^[0-9+]{8,15}$/.test(cleanPhone) && !/^[a-z][a-z0-9._-]{2,31}$/.test(cleanPhone)) {
     throw new Error(`Invalid login "${cleanPhone}" (expected a phone of 8-15 digits / optional + prefix, or a login name like manor_partner).`);

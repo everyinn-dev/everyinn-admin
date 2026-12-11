@@ -104,8 +104,8 @@ const DateTimeSlot: React.FC<{ label: string; iso: string; onChange: (iso: strin
     <div>
       <label className={labelCls}>{label}</label>
       <div className="flex gap-1.5">
-        <input type="date" className={inputCls} value={date} min={vnDateOf(min)} disabled={disabled} onChange={(e) => e.target.value && onChange(vnDateTime(e.target.value, time).toISOString())} />
-        <select className={`${inputCls} w-24`} value={time} disabled={disabled} onChange={(e) => onChange(vnDateTime(date, e.target.value).toISOString())}>
+        <input type="date" className={`${inputCls} min-w-0 flex-1`} value={date} min={vnDateOf(min)} disabled={disabled} onChange={(e) => e.target.value && onChange(vnDateTime(e.target.value, time).toISOString())} />
+        <select className={`${inputCls.replace("w-full", "")} w-24 shrink-0`} value={time} disabled={disabled} onChange={(e) => onChange(vnDateTime(date, e.target.value).toISOString())}>
           {TIME_SLOTS_30MIN.map((t) => (
             <option key={t} value={t} disabled={vnDateTime(date, t).getTime() < min}>
               {t}

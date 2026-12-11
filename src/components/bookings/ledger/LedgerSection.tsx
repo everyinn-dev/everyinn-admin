@@ -146,7 +146,7 @@ export const LedgerSection: React.FC<LedgerSectionProps> = ({ booking, isManager
         <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-800">{title[form.action]}</span>
-            <button type="button" onClick={() => setForm(null)} className="text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
+            <button type="button" onClick={() => setForm(null)} aria-label="Đóng" className="h-9 w-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-xs font-bold">✕</button>
           </div>
           {form.action === "transfer" && (
             <label className="block text-[11px] font-bold text-slate-700">
@@ -160,7 +160,7 @@ export const LedgerSection: React.FC<LedgerSectionProps> = ({ booking, isManager
                 Số tiền (VNĐ){form.action === "adjustment" ? " — âm để giảm" : ""}
                 <input type="number" step="1000" className={inputCls} value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) || 0 })} />
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 [&>*]:min-w-0">
                 <label className="block text-[11px] font-bold text-slate-700">
                   Phương thức
                   <select className={inputCls} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>

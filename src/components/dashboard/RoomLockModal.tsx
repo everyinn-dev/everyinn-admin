@@ -429,7 +429,7 @@ export const RoomLockModal: React.FC<RoomLockModalProps> = ({
                   <span className="text-[10px] text-slate-500 font-mono">Bước 30 phút</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 [&>*]:min-w-0">
                   <div>
                     <span className="block text-[10px] text-slate-500 mb-1 font-medium">Ngày khóa:</span>
                     <input
@@ -499,7 +499,7 @@ export const RoomLockModal: React.FC<RoomLockModalProps> = ({
                   <span className="text-[10px] text-slate-500 font-mono">Bước 30 phút</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 [&>*]:min-w-0">
                   <div>
                     <span className="block text-[10px] text-slate-500 mb-1 font-medium">Ngày mở:</span>
                     <input

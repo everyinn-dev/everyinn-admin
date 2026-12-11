@@ -87,7 +87,7 @@ export const CustomFields: React.FC<CustomFieldsProps> = ({
             <span className="text-[10px] text-slate-500 font-mono">Bước 30m</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 [&>*]:min-w-0">
             <Input
               label="Ngày nhận"
               type="date"
@@ -132,7 +132,7 @@ export const CustomFields: React.FC<CustomFieldsProps> = ({
             <span className="text-[10px] text-slate-500 font-mono">Bước 30m</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 [&>*]:min-w-0">
             <Input
               label="Ngày trả"
               type="date"
