@@ -40,7 +40,8 @@
 	// AI_NAV_ENABLED: "false" hides AI menu items ("Hộp Thư AI", "Cấu Hình AI", mobile "AI") in prod
 	// while keeping the routes/APIs intact; `env.dev` keeps "true" so UAT can keep testing AI features.
 	"vars": {
-		"LANDING_BASE_URL": "https://everyinn.vn",
+		// owner 2026-12-13: the landing's workers.dev host until everyinn.vn is attached (no DNS yet)
+		"LANDING_BASE_URL": "https://saigonliving.hi-everyinn.workers.dev",
 		"AI_NAV_ENABLED": "false",
 		// RP-3: ROOM_PRICING_ENABLED shows the per-room list price UI (calendar ✏️, "Giá niêm yết", promotion rooms).
 		// Prices themselves follow Booking Core's room_pricing switch, not this flag.
