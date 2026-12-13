@@ -144,6 +144,8 @@ export function isManagerOnlyDoorCodeRoute(method: string, path: string): boolea
   if (method === "PUT" && /^door-codes\/lockbox\/[^/]+$/.test(path)) return true;
   if (method === "POST" && /^door-codes\/room(\/[^/]+\/deactivate)?$/.test(path)) return true;
   if (method === "GET" && /^door-codes\/audit$/.test(path)) return true;
+  if ((method === "PUT" || method === "DELETE") && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
+  if (method === "POST" && /^bookings\/[^/]+\/door-code\/reveal-now$/.test(path)) return true;
   return false;
 }
 
@@ -154,9 +156,9 @@ export function isManagerOnlyDoorCodeRoute(method: string, path: string): boolea
 export function isReceptionistAllowedAgentRoute(method: string, path: string): boolean {
   if (method === "GET" && /^door-codes$/.test(path)) return true;
   if (method === "GET" && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
-  // CI-2 (owner 2026-12-10): the booking's own codes / reveal times / check-in link — receptionist too; vault stays manager
-  if ((method === "PUT" || method === "DELETE") && /^bookings\/[^/]+\/door-code$/.test(path)) return true;
-  if (method === "POST" && /^bookings\/[^/]+\/(door-code\/reveal-now|checkin-link)$/.test(path)) return true;
+  // CI-2 (owner 2026-12-13): lễ tân copies the check-in link; the booking's own codes / reveal times / "Hiện ngay"
+  // are quản lí only (agent-core enforces the same)
+  if (method === "POST" && /^bookings\/[^/]+\/checkin-link$/.test(path)) return true;
   if (method === "POST" && /^door-codes\/resolve-batch$/.test(path)) return true;
   if (method === "POST" && /^ops\/booking-state\/batch$/.test(path)) return true;
   if (method === "POST" && /^ops\/bookings\/[^/]+\/(guide-message|guide-sent|housekeeping)$/.test(path)) return true;

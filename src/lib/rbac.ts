@@ -31,11 +31,19 @@ export type Permission =
   /** HK-1 assign housekeepers, extra hours, hourly rate, pay report (owner). */
   | "housekeeping.manage"
   /** JRN-1 booking-journey lookup (/ops/journeys) — steps, errors, stuck reasons (owner). */
-  | "journeys.view";
+  | "journeys.view"
+  /** PTN-3 "Nguồn bán": partner badge / card on bookings, Nguồn bán filter (owner 2026-12-13: quản lí only). */
+  | "partner_sales.view"
+  /** CI-2 door codes: create / change / delete any code, "Hiện ngay" (owner 2026-12-13: quản lí; lễ tân views + copies the link). */
+  | "door_codes.manage"
+  /** PTN-P9 edit a partner booking's agreed price / commission by hand (owner 2026-12-13: quản lí). */
+  | "partner_money.edit";
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view", "housekeeping.view", "housekeeping.manage", "journeys.view"],
-  receptionist: ["staff.app", "split_stay.search", "partner_requests.view", "housekeeping.view"],
+  manager: ["staff.app", "split_stay.search", "partner_requests.view", "partner_requests.decide", "partner_commission.view", "partner_sales.view", "housekeeping.view", "housekeeping.manage", "journeys.view", "door_codes.manage", "partner_money.edit"],
+  // owner 2026-12-13 (prod release): the new partner / split-stay / journey features are for the quản lí (and partners
+  // on their side) only; lễ tân keeps the pre-release screens + views door codes and sees who cleans a booking
+  receptionist: ["staff.app", "housekeeping.view"],
   partner: ["partner.portal", "split_stay.search"],
   housekeeping: ["housekeeping.portal"],
 };

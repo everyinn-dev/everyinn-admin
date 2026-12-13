@@ -1,5 +1,6 @@
 "use client";
 
+import { usePartnerSalesVisible } from "@/components/partnerRequests/PartnerBadge";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookingOpsStateEntry,
@@ -105,6 +106,7 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
   onOpenDoorCodes,
 }) => {
   const toast = useToast();
+  const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: quản lí only
   const vnToday = useMemo(() => getVnToday(), []);
   const vnTomorrow = useMemo(() => addDaysYmd(vnToday, 1), [vnToday]);
 
@@ -369,7 +371,7 @@ export const DailyRosterModal: React.FC<DailyRosterModalProps> = ({
         const tags = [
           BOOKING_TYPE_META[c.bookingType]?.label ?? c.bookingType,
           `${c.numGuests} khách`,
-          c.partner ? `Partner ${c.partner.name ?? `#${c.partner.partnerId}`}` : null,
+          showPartner && c.partner ? `Partner ${c.partner.name ?? `#${c.partner.partnerId}`}` : null,
           c.status === "pending" ? "CHỜ XÁC NHẬN" : (c.checkinGuideStatus ?? "pending") !== "pending" ? "Đã gửi HD" : "Chưa gửi HD",
           !c.doorCode && c.status === "confirmed" ? "THIẾU MÃ CỬA" : null,
           (c.remainingAmount ?? 0) > 0 ? `Còn thu ${Number(c.remainingAmount).toLocaleString("vi-VN")}đ` : null,
@@ -893,6 +895,7 @@ const CheckinRow: React.FC<{
   onOpenDetail: () => void;
   onOpenDoorCodes?: () => void;
 }> = ({ item, isCopying, isTogglingSent, onCopyGuide, onToggleSent, onOpenDetail, onOpenDoorCodes }) => {
+  const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: quản lí only
   const typeMeta = BOOKING_TYPE_META[item.bookingType] ?? { label: item.bookingType, cls: "bg-slate-100 text-slate-700 border-slate-200" };
   const isPending = item.status === "pending";
   const isSent = (item.checkinGuideStatus ?? "pending") !== "pending";
@@ -925,12 +928,13 @@ const CheckinRow: React.FC<{
           <span className="text-xs font-semibold text-slate-600 tabular-nums">
             {item.numGuests} khách
           </span>
-          {item.partner ? (
+          {showPartner && item.partner ? (
             <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
               {partnerLabel(item.partner)}
             </span>
           ) : (
             item.channel &&
+            (showPartner || item.channel !== "partner") &&
             CHANNEL_LABEL[item.channel] && (
               <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                 {CHANNEL_LABEL[item.channel]}

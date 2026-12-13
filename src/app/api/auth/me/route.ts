@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/lib/db";
 import { freshPrincipal, getCurrentPrincipal, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { verifyStaffJwt } from "@/lib/jwt";
-import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled } from "@/lib/features";
+import { isAiNavEnabled, isPartnerPortalEnabled, isRoomPricingEnabled, isHousekeepingEnabled } from "@/lib/features";
 import { homePathFor } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +31,7 @@ export async function GET() {
     const expiresAt = payload?.exp ? payload.exp * 1000 : Date.now() + 86400 * 1000;
     const aiNavEnabled = await isAiNavEnabled();
     const roomPricingEnabled = await isRoomPricingEnabled(); // RP-3
+    const housekeepingEnabled = await isHousekeepingEnabled(); // HK-1: staff UI (drawer housekeeper card)
 
     return NextResponse.json({
       authenticated: true,
@@ -43,10 +44,12 @@ export async function GET() {
         expiresAt,
         aiNavEnabled,
         roomPricingEnabled,
+        housekeepingEnabled,
       },
       features: {
         aiNavEnabled,
         roomPricingEnabled,
+        housekeepingEnabled,
       },
 
     });

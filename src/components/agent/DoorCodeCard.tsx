@@ -1,5 +1,7 @@
 "use client";
 
+import { useAdminStaff } from "@/components/layout/AdminShell";
+import { can } from "@/lib/rbac";
 import React, { useCallback, useEffect, useState } from "react";
 import { agentApi, AgentApiError, type BookingCheckinLinkResult, type BookingDoorCodeResult } from "@/lib/agentApi";
 import {
@@ -47,10 +49,10 @@ const ROOM_SOURCE_LABEL: Record<string, string> = {
 };
 
 /**
- * Door codes for one booking inside BookingDetailDrawer (CI-2). Manager AND receptionist:
- * - see/copy the gate + room code that apply (booking's own → period code → branch/room default);
- * - set the booking's own codes and the exact time the guest page shows each one, or "Hiện ngay";
- * - copy the ready-to-send message with the guest's check-in page link (no codes in it).
+ * Door codes for one booking inside BookingDetailDrawer (CI-2):
+ * - manager AND receptionist see/copy the gate + room code that apply (booking's own → period code → branch/room
+ *   default) and copy the ready-to-send message with the guest's check-in page link (no codes in it);
+ * - only the manager sets the booking's own codes / reveal times, "Hiện ngay" or "Về mặc định" (owner 2026-12-13).
  * The vault itself (branch gate codes, room codes) stays manager-only in the Mã cửa modal.
  */
 export function DoorCodeCard({
@@ -67,6 +69,7 @@ export function DoorCodeCard({
   status?: string;
 }) {
   const toast = useToast();
+  const canManage = can(useAdminStaff()?.role, "door_codes.manage");
   const [data, setData] = useState<BookingDoorCodeResult | null>(null);
   const [reveal, setReveal] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
@@ -328,26 +331,29 @@ export function DoorCodeCard({
 
       {missing.length > 0 && (
         <p className="text-[11px] text-amber-800">
-          Thiếu {missing.map((m) => (m === "gate" ? "mã cổng" : "mã phòng")).join(" + ")}. Nhập mã riêng cho đơn bên dưới, hoặc báo quản lý bổ sung trong cửa sổ Mã cửa.
+          Thiếu {missing.map((m) => (m === "gate" ? "mã cổng" : "mã phòng")).join(" + ")}.{" "}
+          {canManage ? "Nhập mã riêng cho đơn bên dưới, hoặc bổ sung trong cửa sổ Mã cửa." : "Báo quản lý bổ sung mã."}
         </p>
       )}
 
       {data && (
         <div className="flex flex-wrap gap-1.5">
-          {!rv?.gateVisibleNow && (
+          {canManage && !rv?.gateVisibleNow && (
             <button type="button" disabled={!!busy} onClick={() => void revealNow("gate")} className={`${btn} bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50`}>
               {busy === "now-gate" ? "Đang mở…" : "🔓 Hiện ngay mã cổng"}
             </button>
           )}
-          {!(rv?.gateVisibleNow && rv?.roomVisibleNow) && (
+          {canManage && !(rv?.gateVisibleNow && rv?.roomVisibleNow) && (
             <button type="button" disabled={!!busy} onClick={() => void revealNow("both")} className={`${btn} bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50`}>
               {busy === "now-both" ? "Đang mở…" : "🔓 Hiện ngay cả 2"}
             </button>
           )}
-          <button type="button" disabled={!!busy} onClick={() => (editing ? setEditing(false) : openEditor())} className={`${btn} bg-white text-slate-700 border-slate-300 hover:bg-slate-100`}>
-            {editing ? "Đóng chỉnh sửa" : "✏️ Mã riêng / giờ hiện"}
-          </button>
-          {hasOwn && (
+          {canManage && (
+            <button type="button" disabled={!!busy} onClick={() => (editing ? setEditing(false) : openEditor())} className={`${btn} bg-white text-slate-700 border-slate-300 hover:bg-slate-100`}>
+              {editing ? "Đóng chỉnh sửa" : "✏️ Mã riêng / giờ hiện"}
+            </button>
+          )}
+          {canManage && hasOwn && (
             <button type="button" disabled={!!busy} onClick={() => void resetDefault()} className={`${btn} bg-white text-rose-700 border-rose-200 hover:bg-rose-50`}>
               Về mặc định
             </button>
@@ -364,7 +370,7 @@ export function DoorCodeCard({
         </div>
       )}
 
-      {editing && data && (
+      {canManage && editing && data && (
         <div className="space-y-2 p-2.5 rounded-lg bg-white border border-slate-200">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label className="space-y-1 text-[11px] text-slate-600">

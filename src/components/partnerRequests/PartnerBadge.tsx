@@ -2,10 +2,18 @@
 
 import React from "react";
 import type { PartnerChip } from "@/types";
+import { useAdminStaff } from "@/components/layout/AdminShell";
+import { can } from "@/lib/rbac";
+
+/** owner 2026-12-13: the partner source of a booking is for the quản lí only. */
+export function usePartnerSalesVisible(): boolean {
+  return can(useAdminStaff()?.role, "partner_sales.view");
+}
 
 /** PTN-3 "Nguồn bán" chip: 🤝 {partner} (+ chặng i/N for a split stay). Renders nothing for direct bookings. */
 export const PartnerBadge: React.FC<{ partner?: PartnerChip | null; size?: "xs" | "sm"; className?: string }> = ({ partner, size = "sm", className = "" }) => {
-  if (!partner) return null;
+  const visible = usePartnerSalesVisible();
+  if (!partner || !visible) return null;
   const seg = partner.segmentCount > 1 ? ` · chặng ${partner.segmentIndex + 1}/${partner.segmentCount}` : "";
   const label = `${partner.name ?? `Partner #${partner.partnerId}`}${seg}`;
   const sz = size === "xs" ? "text-[9px] px-1 py-px" : "text-[10px] px-1.5 py-0.5";

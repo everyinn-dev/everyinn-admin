@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import { GanttBlockItem, GanttBookingItem, GanttHoldItem, GanttRoomData } from "@/types";
 import { holdCountdown } from "./GanttHoldBar";
-import { partnerLine } from "../partnerRequests/PartnerBadge";
+import { partnerLine, usePartnerSalesVisible } from "../partnerRequests/PartnerBadge";
 import {
   TIMELINE_SLOTS,
   MOBILE_SLOT_HEIGHT_NORMAL,
@@ -142,6 +142,7 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
   scrollTrigger = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: quản lí only
   const [nowY, setNowY] = useState<number | null>(null);
   const [nowTimeStr, setNowTimeStr] = useState<string>("");
   const [currentTimeMs, setCurrentTimeMs] = useState<number>(() => (typeof Date.now === "function" ? Date.now() : 0));
@@ -714,7 +715,7 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
                         <div className="flex items-center justify-between gap-0.5 min-w-0">
                           <div className="flex items-center gap-0.5 min-w-0 flex-1">
                             <span className={`w-1 h-1 rounded-full shrink-0 ${typeConfig.dot}`} />
-                            {booking.partner && (
+                            {showPartner && booking.partner && (
                               <span className="shrink-0 text-[8px] leading-none" title={partnerLine(booking.partner) ?? "Partner"}>
                                 🤝
                               </span>

@@ -5,7 +5,7 @@ import { Booking } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { BookingsTableHeader } from "./BookingsTableHeader";
 import { closureReasonLabel } from "@/lib/bookingClosure";
-import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
+import { PartnerBadge, usePartnerSalesVisible } from "@/components/partnerRequests/PartnerBadge";
 
 interface BookingsTableProps {
   bookings: Booking[];
@@ -22,6 +22,7 @@ export const BookingsTable: React.FC<BookingsTableProps> = ({
   onSort,
   onSelectBooking,
 }) => {
+  const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: quản lí only
   const formatDateTimeParts = (iso: string) => {
     if (!iso) return { time: "-", date: "" };
     const d = new Date(iso);
@@ -59,7 +60,7 @@ export const BookingsTable: React.FC<BookingsTableProps> = ({
                 {/* 1. Mã đặt */}
                 <td className="py-3 px-3 font-mono font-bold text-emerald-700 whitespace-nowrap">
                   #{b.id}
-                  {b.partner && (
+                  {showPartner && b.partner && (
                     <div className="mt-1 font-sans">
                       <PartnerBadge partner={b.partner} size="xs" />
                     </div>

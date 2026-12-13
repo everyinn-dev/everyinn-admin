@@ -223,6 +223,11 @@ export interface PartnerAttribution extends PartnerChip {
   guestTotal: number;
   commissionBps: number;
   commission: number;
+  /** PTN-P9: the quản lí set the commission by hand (absent on data from before the release) */
+  commissionManual?: boolean;
+  commissionReason?: string | null;
+  commissionEditedBy?: string | null;
+  commissionEditedAt?: string | null;
   commissionStatus: "provisional" | "earned" | "void";
 }
 

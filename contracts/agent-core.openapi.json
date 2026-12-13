@@ -584,7 +584,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "CI-2: the booking's own gate / room code and reveal times (manager + receptionist). Absent field = keep, null = back to the branch rule; CAS on expectedVersion (409 VERSION_CONFLICT); audited without plaintext.",
+        "summary": "CI-2: the booking's own gate / room code and reveal times (manager only, owner 2026-12-13; receptionists read via GET). Absent field = keep, null = back to the branch rule; CAS on expectedVersion (409 VERSION_CONFLICT); audited without plaintext.",
         "responses": {
           "200": {
             "description": "OK",
@@ -654,7 +654,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "CI-2: back to the branch codes and reveal rule (manager + receptionist, audited).",
+        "summary": "CI-2: back to the branch codes and reveal rule (manager only, audited).",
         "responses": {
           "200": {
             "description": "OK",
@@ -4524,7 +4524,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "CI-2 quick action \"Hiện ngay\": the part's reveal time becomes now (manager + receptionist, audited).",
+        "summary": "CI-2 quick action \"Hiện ngay\": the part's reveal time becomes now (manager only, owner 2026-12-13; audited).",
         "requestBody": {
           "required": true,
           "content": {
@@ -4582,7 +4582,7 @@
         "x-callers": [
           "admin-bff"
         ],
-        "summary": "CI-2: the confirmed booking's /nhan-phong/<key> link + a ready-to-paste message (no door codes). rotate=true revokes the old link first. Manager + receptionist.",
+        "summary": "CI-2: the confirmed booking's /nhan-phong/<key> link + a ready-to-paste message (no door codes). rotate=true revokes the old link first. Manager + receptionist. 409 CHECKIN_LINK_DISABLED while CHECKIN_LINK_ENABLED is not \"true\" (the guide page is closed).",
         "requestBody": {
           "required": false,
           "content": {

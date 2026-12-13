@@ -15,6 +15,7 @@ import { ChargesSection } from "@/components/bookings/charges/ChargesSection";
 import { LedgerSection, type LedgerIntent } from "@/components/bookings/ledger/LedgerSection";
 import { useAdminStaff } from "@/components/layout/AdminShell";
 import { PartnerBadge } from "@/components/partnerRequests/PartnerBadge";
+import { PartnerMoneyCard } from "@/components/partnerRequests/PartnerMoneyCard";
 import { PartnerSourceCard } from "@/components/partnerRequests/PartnerSourceCard";
 import { HousekeeperAssignCard } from "@/components/housekeeping/HousekeeperAssignCard";
 import { can } from "@/lib/rbac";
@@ -64,7 +65,8 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
   const [cancelInitialReason, setCancelInitialReason] = useState<ClosureReasonCode | undefined>(undefined);
 
   // Ledger ("Sổ thu tiền"): payment / refund / adjustment / reversal with method + when the money moved.
-  const staffRole = useAdminStaff()?.role;
+  const staffIdentity = useAdminStaff();
+  const staffRole = staffIdentity?.role;
   const isManager = staffRole === "manager";
   const [ledgerIntent, setLedgerIntent] = useState<LedgerIntent | null>(null);
 
@@ -402,16 +404,31 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
                 }}
               />
 
-              {/* PTN-3 Nguồn bán: partner, YC code, segment, service fee; commission for managers */}
+              {/* PTN-3 Nguồn bán: partner, YC code, segment, service fee; commission for managers (quản lí only, 13/12) */}
+              {can(staffRole, "partner_sales.view") && (
               <PartnerSourceCard
                 partner={currentBooking.partner}
                 channel={currentBooking.channel}
                 canCommission={can(staffRole, "partner_commission.view")}
                 canOpenRequest={LEGACY_PARTNER_REQUESTS_NAV && can(staffRole, "partner_requests.view")}
               />
+              )}
+
+              {/* PTN-P9 Giá chốt & hoa hồng: the quản lí edits them by hand (absolute VND, reason, history) */}
+              {can(staffRole, "partner_money.edit") && currentBooking.channel === "partner" && currentBooking.partner && "guestTotal" in currentBooking.partner && (
+                <PartnerMoneyCard
+                  bookingId={currentBooking.id}
+                  status={currentBooking.status}
+                  version={Math.max(currentBooking.version ?? 0, currentBooking.modNo ?? 0) || undefined}
+                  agreedTotal={currentBooking.partner.guestTotal}
+                  commission={currentBooking.partner.commission}
+                  commissionManual={currentBooking.partner.commissionManual === true}
+                  onRefetch={refetchBooking}
+                />
+              )}
 
               {/* HK-1 Người dọn: staff see the hourly housekeeper; managers assign one */}
-              {can(staffRole, "housekeeping.view") && (
+              {can(staffRole, "housekeeping.view") && staffIdentity?.housekeepingEnabled === true && (
                 <HousekeeperAssignCard
                   bookingId={currentBooking.id}
                   status={currentBooking.status}
