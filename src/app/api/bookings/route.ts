@@ -8,6 +8,7 @@ import {
   type CoreBookingEnvelope,
   type CoreBookingListResponse,
 } from "@/lib/coreMappers";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -51,16 +52,16 @@ export async function GET(req: NextRequest) {
     const res = await bookingCore.get<CoreBookingListResponse>("/internal/v1/bookings", {
       staff,
       query,
-      ifNoneMatch: req.headers.get("if-none-match"),
+      ifNoneMatch: coreIfNoneMatch(req.headers.get("if-none-match"), staff.role),
     });
 
     if (res.status === 304) {
-      return new NextResponse(null, { status: 304, headers: { ETag: res.etag ?? "", "Cache-Control": "no-cache" } });
+      return new NextResponse(null, { status: 304, headers: { ETag: viewerEtag(res.etag, staff.role) ?? "", "Cache-Control": "no-cache" } });
     }
 
     const data = res.data!;
     const body = {
-      bookings: data.bookings.map(toLegacyBookingRow),
+      bookings: data.bookings.map((b) => forViewer(toLegacyBookingRow(b), staff.role)),
       total: data.total,
       page: data.page,
       pageSize: data.pageSize,
@@ -68,7 +69,8 @@ export async function GET(req: NextRequest) {
     };
 
     const headers: Record<string, string> = { ...NO_CACHE_HEADERS };
-    if (res.etag) headers.ETag = res.etag;
+    const etag = viewerEtag(res.etag, staff.role);
+    if (etag) headers.ETag = etag;
     return NextResponse.json(body, { headers });
   } catch (error) {
     console.error("GET bookings error:", error);
