@@ -3,6 +3,7 @@ import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, coreErrorResponse } from "@/lib/cores";
 import { clientIdemKey, sessionIdForHold, sessions } from "@/lib/sessions";
 import { toLegacyBookingRow, type CoreBookingEnvelope } from "@/lib/coreMappers";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const res = await bookingCore.get<CoreBookingEnvelope>(`/internal/v1/bookings/${encodeURIComponent(s.bookingId)}`, { staff });
     const coreBooking = res.data!.booking;
     const replayed = false;
-    const row = toLegacyBookingRow(coreBooking);
+    const row = forViewer(toLegacyBookingRow(coreBooking), staff.role);
     const loyalty = coreBooking.loyalty;
 
     // Telegram: agent-core's session engine posts the (compact) card for admin bookings — no second message here.

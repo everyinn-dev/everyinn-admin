@@ -4,6 +4,7 @@ import { toHttpError } from "@/lib/apiError";
 import { intentKey } from "@/lib/bffIdempotency";
 import { settleAfterChange, settledSuffix } from "@/lib/bffSettle";
 import { toLegacyBookingRow, type CoreBookingEnvelope } from "@/lib/coreMappers";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -46,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       success: true,
       message: `Đã huỷ khoản phát sinh.${settledSuffix(settled)}`,
       paymentError: settled.paymentError,
-      booking: toLegacyBookingRow(settled.booking),
+      booking: forViewer(toLegacyBookingRow(settled.booking), staff.role),
     });
   } catch (error) {
     return toHttpError(error);

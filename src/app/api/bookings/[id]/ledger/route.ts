@@ -5,6 +5,7 @@ import { intentKey } from "@/lib/bffIdempotency";
 import { toLegacyBookingRow, type CoreBookingEnvelope } from "@/lib/coreMappers";
 import { ENTRY_LABELS, planLedgerAction, type LedgerEntry } from "@/lib/ledger";
 import type { CoreBookingDto } from "@/lib/coreMappers";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -52,8 +53,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           success: true,
           message: `Đã chuyển ${plan.body.amount.toLocaleString("vi-VN")} đ sang đơn ${plan.body.toBookingId}.`,
           transferId: t.data?.transferId ?? null,
-          booking: t.data?.booking ? toLegacyBookingRow(t.data.booking) : null,
-          targetBooking: t.data?.targetBooking ? toLegacyBookingRow(t.data.targetBooking) : null,
+          booking: t.data?.booking ? forViewer(toLegacyBookingRow(t.data.booking), staff.role) : null,
+          targetBooking: t.data?.targetBooking ? forViewer(toLegacyBookingRow(t.data.targetBooking), staff.role) : null,
         },
         { status: 201, headers: NO_STORE },
       );
@@ -77,7 +78,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         success: true,
         message: `Đã ghi ${label.toLowerCase()} ${Math.abs(entry?.amount ?? 0).toLocaleString("vi-VN")} đ.`,
         entry,
-        booking: res.data?.booking ? toLegacyBookingRow(res.data.booking) : null,
+        booking: res.data?.booking ? forViewer(toLegacyBookingRow(res.data.booking), staff.role) : null,
       },
       { status: 201, headers: NO_STORE },
     );

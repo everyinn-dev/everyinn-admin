@@ -6,6 +6,7 @@ import { describeCharge, type ChargeKind } from "@/lib/charges";
 import { toLegacyBookingRow, type CoreBookingEnvelope } from "@/lib/coreMappers";
 import { derivedKey } from "@/lib/derivedKey";
 import { planChargePayment } from "@/lib/ledger";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -86,7 +87,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return Response.json({
       success: true,
       message: collected > 0 ? `${baseMessage} Đã ghi thu ${collected.toLocaleString("vi-VN")} đ.` : baseMessage,
-      booking: toLegacyBookingRow(booking),
+      booking: forViewer(toLegacyBookingRow(booking), staff.role),
       paymentError,
     });
   } catch (error) {

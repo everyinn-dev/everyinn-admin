@@ -6,6 +6,7 @@ import { closureReasonLabel } from "@/lib/bookingClosure";
 import { intentKey } from "@/lib/bffIdempotency";
 import { settleAfterChange, settledSuffix } from "@/lib/bffSettle";
 import type { ClosureReasonCode } from "@/types";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 const CLOSURE_CODES: readonly ClosureReasonCode[] = ["guest_cancel", "no_show", "property_cancel", "staff_error", "other"];
 const REFUND_METHODS = ["cash", "bank_transfer", "card", "ewallet", "other"] as const;
@@ -42,7 +43,7 @@ export async function GET(
     }
 
     const { id } = await params;
-    const ifNoneMatch = req.headers.get("if-none-match");
+    const ifNoneMatch = coreIfNoneMatch(req.headers.get("if-none-match"), staff.role);
 
     const res = await bookingCore.get<CoreBookingEnvelope>(`/internal/v1/bookings/${id}`, {
       staff,
@@ -57,9 +58,10 @@ export async function GET(
       return Response.json({ error: "Không tìm thấy thông tin đặt phòng." }, { status: 404 });
     }
 
-    const booking = toLegacyBookingRow(res.data.booking);
+    const booking = forViewer(toLegacyBookingRow(res.data.booking), staff.role);
     const headers = new Headers(NO_CACHE_HEADERS);
-    if (res.etag) headers.set("ETag", res.etag);
+    const etag = viewerEtag(res.etag, staff.role);
+    if (etag) headers.set("ETag", etag);
 
     return Response.json({ booking }, { headers });
   } catch (error) {
@@ -130,7 +132,7 @@ export async function PATCH(
       });
 
       const closed = requireBooking(coreRes.data);
-      const updated = toLegacyBookingRow(closed);
+      const updated = forViewer(toLegacyBookingRow(closed), staff.role);
       const retained = closed.financial.netPaid ?? closed.financial.paidAmount - closed.financial.refundAmount;
       const label = isNoShow ? "Đã ghi nhận No-Show" : `Đã huỷ đặt phòng (${closureReasonLabel(reasonCode)})`;
       return Response.json({
@@ -173,7 +175,7 @@ export async function PATCH(
       });
 
       const refreshed = await bookingCore.get<CoreBookingEnvelope>(`/internal/v1/bookings/${id}`, { staff });
-      const updated = refreshed.data?.booking ? toLegacyBookingRow(refreshed.data.booking) : null;
+      const updated = refreshed.data?.booking ? forViewer(toLegacyBookingRow(refreshed.data.booking), staff.role) : null;
 
       return Response.json({
         success: true,
@@ -192,7 +194,7 @@ export async function PATCH(
         },
       });
 
-      const updated = toLegacyBookingRow(requireBooking(coreRes.data));
+      const updated = forViewer(toLegacyBookingRow(requireBooking(coreRes.data)), staff.role);
       return Response.json({
         success: true,
         message: "Đã ghi nhận gửi nhắc nhở đặt cọc thành công.",
@@ -213,7 +215,7 @@ export async function PATCH(
         },
       });
 
-      const updated = toLegacyBookingRow(requireBooking(coreRes.data));
+      const updated = forViewer(toLegacyBookingRow(requireBooking(coreRes.data)), staff.role);
       return Response.json({
         success: true,
         message: "Gia hạn thêm giờ thành công.",
@@ -260,7 +262,7 @@ export async function PATCH(
         description: { payment: "Thu chênh lệch sau khi sửa đơn", refund: "Hoàn chênh lệch sau khi sửa đơn" },
         baseKey: updateKey,
       });
-      const updated = toLegacyBookingRow(settled.booking);
+      const updated = forViewer(toLegacyBookingRow(settled.booking), staff.role);
       return Response.json({
         success: true,
         message: `Cập nhật thông tin đặt phòng thành công.${settledSuffix(settled)}`,
@@ -276,7 +278,7 @@ export async function PATCH(
         idempotencyKey: newIdempotencyKey("booking-loyalty-sync"),
       });
 
-      const updated = toLegacyBookingRow(requireBooking(coreRes.data));
+      const updated = forViewer(toLegacyBookingRow(requireBooking(coreRes.data)), staff.role);
       return Response.json({
         success: true,
         message: "Đã kích hoạt đồng bộ điểm tích lũy thành viên.",

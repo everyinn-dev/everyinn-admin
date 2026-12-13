@@ -5,6 +5,7 @@ import {
   toLegacyBookingRow,
   type CoreDepositRemindersResponse,
 } from "@/lib/coreMappers";
+import { forViewer, viewerEtag, coreIfNoneMatch } from "@/lib/partnerVisibility";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -52,7 +53,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const reminders = (coreRes.data?.reminders || []).map(toLegacyBookingRow);
+    const reminders = (coreRes.data?.reminders || []).map((b) => forViewer(toLegacyBookingRow(b), staff.role));
 
     return Response.json(
       {
