@@ -9,6 +9,7 @@ import { BookingDetailDrawer } from "@/components/dashboard/BookingDetailDrawer"
 import { Booking, GanttBookingItem, Room, BookingsListResponse } from "@/types";
 import { BookingsFilterBar } from "./BookingsFilterBar";
 import { BookingsTable } from "./BookingsTable";
+import { usePartnerSalesVisible } from "@/components/partnerRequests/PartnerBadge";
 import { BookingsPagination } from "./BookingsPagination";
 import {
   getCachedRoomsClient, setCachedRoomsClient,
@@ -51,7 +52,9 @@ export const BookingsListClient: React.FC = () => {
   const [createdFrom, setCreatedFrom] = useState(savedFilter?.createdFrom ?? "");
   const [createdTo, setCreatedTo] = useState(savedFilter?.createdTo ?? "");
   // PTN-3 "Nguồn bán" ("" | direct | partner) — not persisted
-  const [channel, setChannel] = useState(searchParams?.get("channel") === "partner" ? "partner" : "");
+  const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: the "Nguồn bán" filter is for the quản lí only
+  const [channelPick, setChannel] = useState(searchParams?.get("channel") === "partner" ? "partner" : "");
+  const channel = showPartner ? channelPick : "";
 
   // Sort states (default check-in xa nhất đổ lại: checkin_at DESC)
   const [sortBy, setSortBy] = useState<string>(savedFilter?.sortBy ?? "checkin_at");
@@ -340,10 +343,14 @@ export const BookingsListClient: React.FC = () => {
           setPage(1);
         }}
         channel={channel}
-        onChannelChange={(val) => {
-          setChannel(val);
-          setPage(1);
-        }}
+        onChannelChange={
+          showPartner
+            ? (val) => {
+                setChannel(val);
+                setPage(1);
+              }
+            : undefined
+        }
         onResetFilters={handleResetFilters}
         rooms={rooms}
         staffList={staffList}

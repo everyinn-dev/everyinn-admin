@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { GanttBookingItem } from "@/types";
 import { formatDateTimeShort, formatTimeShort } from "@/lib/timelineUtils";
-import { partnerLine } from "@/components/partnerRequests/PartnerBadge";
+import { partnerLine, usePartnerSalesVisible } from "@/components/partnerRequests/PartnerBadge";
 
 interface GanttBarProps {
   booking: GanttBookingItem;
@@ -21,6 +21,7 @@ export const GanttBar: React.FC<GanttBarProps> = ({
   onClick,
 }) => {
   const [showTooltip, setShowTooltip] = useState(false);
+  const partner = usePartnerSalesVisible() ? booking.partner : null; // owner 2026-12-13: quản lí only
 
   // Determine colors based on booking type
   const typeStyles = {
@@ -91,9 +92,9 @@ export const GanttBar: React.FC<GanttBarProps> = ({
           {booking.channel === "web" && (
             <span className="shrink-0 text-[10px]" title="Khách tự đặt trên web">🌐</span>
           )}
-          {booking.partner && (
-            <span className="shrink-0 text-[9px] px-1 rounded font-bold bg-white/90 text-indigo-700 shadow-xs" title={partnerLine(booking.partner) ?? "Partner"}>
-              🤝{widthPx >= 110 && booking.partner.segmentCount > 1 ? ` ${booking.partner.segmentIndex + 1}/${booking.partner.segmentCount}` : ""}
+          {partner && (
+            <span className="shrink-0 text-[9px] px-1 rounded font-bold bg-white/90 text-indigo-700 shadow-xs" title={partnerLine(partner) ?? "Partner"}>
+              🤝{widthPx >= 110 && partner.segmentCount > 1 ? ` ${partner.segmentIndex + 1}/${partner.segmentCount}` : ""}
             </span>
           )}
           {booking.housekeeper && (
@@ -120,10 +121,10 @@ export const GanttBar: React.FC<GanttBarProps> = ({
             </span>
           </div>
           <div className="space-y-1.5 text-[11px]">
-            {booking.partner && (
+            {partner && (
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500 shrink-0">Nguồn bán:</span>
-                <span className="font-bold text-indigo-700 text-right truncate">🤝 {partnerLine(booking.partner)}</span>
+                <span className="font-bold text-indigo-700 text-right truncate">🤝 {partnerLine(partner)}</span>
               </div>
             )}
             {booking.housekeeper && (

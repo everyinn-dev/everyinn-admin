@@ -125,6 +125,8 @@ export interface StaffIdentity {
   aiNavEnabled?: boolean;
   /** RP-3: ROOM_PRICING_ENABLED (per-room list price UI) */
   roomPricingEnabled?: boolean;
+  /** HK-1: HOUSEKEEPING_ENABLED (drawer "Người dọn" card); absent = hidden */
+  housekeepingEnabled?: boolean;
 }
 
 export interface StaffOption {

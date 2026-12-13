@@ -51,6 +51,9 @@
 		// HK-1: hourly housekeeping (owner screen in Finance + housekeeper logins). Prod stays "false" until the owner opens it.
 		"HOUSEKEEPING_ENABLED": "false"
 	},
+	// Login burst guard (src/lib/loginRateLimit.ts): 10 attempts / 60 s per IP. Namespace ids are account-wide and must
+	// differ from the landing's (4101–4105 prod, 4201–4205 UAT).
+	"ratelimits": [{ "name": "LOGIN_RL", "namespace_id": "4301", "simple": { "limit": 10, "period": 60 } }],
 	// Production Service Bindings to the Cores (Phase 1.5, P-3 / S6).
 	"services": [
 		{ "binding": "BOOKING_CORE", "service": "everyinn-booking-core" },
@@ -76,6 +79,7 @@
 				"PARTNER_PORTAL_ENABLED": "true",
 				"HOUSEKEEPING_ENABLED": "true"
 			},
+			"ratelimits": [{ "name": "LOGIN_RL", "namespace_id": "4302", "simple": { "limit": 10, "period": 60 } }],
 			"assets": { "binding": "ASSETS", "directory": ".open-next/assets" },
 			// Staff-only DB (auth + Admin audit). No booking/member data here.
 			"d1_databases": [

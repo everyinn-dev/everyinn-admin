@@ -50,6 +50,7 @@ function LoginForm() {
           expiresAt: data.staff.expiresAt || (Date.now() + 86400 * 1000),
           aiNavEnabled: Boolean(data.features?.aiNavEnabled ?? data.staff.aiNavEnabled),
           roomPricingEnabled: Boolean(data.features?.roomPricingEnabled ?? data.staff.roomPricingEnabled), // RP-3
+          housekeepingEnabled: Boolean(data.features?.housekeepingEnabled ?? data.staff.housekeepingEnabled), // HK-1
         });
       }
 

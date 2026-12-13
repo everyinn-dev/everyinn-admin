@@ -12,6 +12,8 @@ import { SplitStayHint, SplitStayPanel } from "../../splitStay/SplitStayPanel";
 import { useSplitStay, type SplitStayQuery } from "../../splitStay/useSplitStay";
 import { BRANCH_SHORT, branchLabel } from "@/lib/roomClasses";
 import { splitStayEligible, stayInstants } from "@/lib/splitStayView";
+import { useAdminStaff } from "@/components/layout/AdminShell";
+import { can } from "@/lib/rbac";
 
 export type StandardSearchBookingType = "hourly" | "overnight" | "dayuse";
 
@@ -101,7 +103,10 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
   const [showUnavailable, setShowUnavailable] = useState<boolean>(false);
 
   // SPL-1: "Cho phép ghép phòng trong suốt kì nghỉ" (Theo Ngày, 2+ nights, one cơ sở) — view / copy plans only
-  const [allowSplit, setAllowSplit] = useState<boolean>(false);
+  const [allowSplitPick, setAllowSplit] = useState<boolean>(false);
+  // owner 2026-12-13: split-stay suggestions are for the quản lí (and partners) only
+  const canSplit = can(useAdminStaff()?.role, "split_stay.search");
+  const allowSplit = canSplit && allowSplitPick;
   const [splitPropertyPick, setSplitPropertyPick] = useState<string>("");
 
   // Compute exact check-in & check-out instants in VN time (UTC+7) from the active bookingType's fields —
@@ -369,7 +374,7 @@ export const RoomSearchStep: React.FC<RoomSearchStepProps> = ({
             />
           )}
 
-          {splitEligible && (
+          {canSplit && splitEligible && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input

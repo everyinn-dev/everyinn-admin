@@ -93,9 +93,14 @@ test("isManagerOnlyDoorCodeRoute allows receptionist reads and blocks writes & a
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/gate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/gate/gc_1/deactivate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("PUT", "door-codes/lockbox/haven-101"), true);
-  // CI-2: booking-level codes / reveal times are for receptionists too; room codes per period are vault (manager)
-  assert.equal(isManagerOnlyDoorCodeRoute("PUT", "bookings/EI-100/door-code"), false);
-  assert.equal(isManagerOnlyDoorCodeRoute("DELETE", "bookings/EI-100/door-code"), false);
+  // owner 2026-12-13: booking-level codes / reveal times / "Hiện ngay" are quản lí only too; lễ tân copies the link
+  assert.equal(isManagerOnlyDoorCodeRoute("PUT", "bookings/EI-100/door-code"), true);
+  assert.equal(isManagerOnlyDoorCodeRoute("DELETE", "bookings/EI-100/door-code"), true);
+  assert.equal(isManagerOnlyDoorCodeRoute("POST", "bookings/EI-100/door-code/reveal-now"), true);
+  assert.equal(isReceptionistAllowedAgentRoute("PUT", "bookings/EI-100/door-code"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("DELETE", "bookings/EI-100/door-code"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/door-code/reveal-now"), false);
+  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/checkin-link"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/room"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("POST", "door-codes/room/room_abcdef12/deactivate"), true);
   assert.equal(isManagerOnlyDoorCodeRoute("GET", "door-codes/audit"), true);
@@ -117,10 +122,6 @@ test("isManagerOnlyDoorCodeRoute allows receptionist reads and blocks writes & a
   assert.equal(isReceptionistAllowedAgentRoute("POST", "door-codes/gate"), false);
   assert.equal(isReceptionistAllowedAgentRoute("POST", "door-codes/room"), false);
   assert.equal(isReceptionistAllowedAgentRoute("PUT", "door-codes/lockbox/haven-101"), false);
-  assert.equal(isReceptionistAllowedAgentRoute("PUT", "bookings/EI-100/door-code"), true);
-  assert.equal(isReceptionistAllowedAgentRoute("DELETE", "bookings/EI-100/door-code"), true);
-  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/door-code/reveal-now"), true);
-  assert.equal(isReceptionistAllowedAgentRoute("POST", "bookings/EI-100/checkin-link"), true);
   assert.equal(isReceptionistAllowedAgentRoute("GET", "door-codes/audit"), false);
 });
 

@@ -172,6 +172,10 @@ const attribution = {
   guestTotal: 651000,
   commissionBps: 1000,
   commission: 65000,
+  commissionManual: false,
+  commissionReason: null,
+  commissionEditedBy: null,
+  commissionEditedAt: null,
   commissionStatus: "provisional",
 };
 

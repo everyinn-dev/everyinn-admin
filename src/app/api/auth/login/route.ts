@@ -6,6 +6,7 @@ import { isAiNavEnabled, isHousekeepingEnabled, isPartnerPortalEnabled, isRoomPr
 import { homePathFor, isRole, type Role } from "@/lib/rbac";
 import { getSecretKey } from "@/lib/jwt";
 import { attemptLogin, clientIpOf, readSessionEpoch } from "@/lib/partnerSecurity";
+import { LOGIN_RATE_LIMITED, loginAllowed, loginLimiter } from "@/lib/loginRateLimit";
 
 const PORTAL_ROLES: readonly Role[] = ["partner", "housekeeping"];
 
@@ -18,6 +19,11 @@ export async function POST(req: NextRequest) {
         { error: "Vui lòng nhập số điện thoại và mật khẩu." },
         { status: 400 }
       );
+    }
+
+    // burst guard per IP (LOGIN_RL 10 / 60 s) before any bcrypt / DB work
+    if (!(await loginAllowed(await loginLimiter(), clientIpOf(req.headers)))) {
+      return NextResponse.json(LOGIN_RATE_LIMITED, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
     }
 
     const db = await getDb();
@@ -66,6 +72,7 @@ export async function POST(req: NextRequest) {
     const expiresAt = Date.now() + SESSION_DURATION_DAYS * 24 * 60 * 60 * 1000;
     const aiNavEnabled = await isAiNavEnabled();
     const roomPricingEnabled = await isRoomPricingEnabled(); // RP-3
+    const housekeepingEnabled = await isHousekeepingEnabled(); // HK-1: staff UI (drawer housekeeper card)
     const response = NextResponse.json({
       success: true,
       staff: {
@@ -77,10 +84,12 @@ export async function POST(req: NextRequest) {
         expiresAt,
         aiNavEnabled,
         roomPricingEnabled,
+        housekeepingEnabled,
       },
       features: {
         aiNavEnabled,
         roomPricingEnabled,
+        housekeepingEnabled,
       },
     });
 

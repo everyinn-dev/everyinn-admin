@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { can } from "@/lib/rbac";
 import { getCurrentStaff } from "@/lib/auth";
 import { bookingCore, coreErrorResponse, newIdempotencyKey } from "@/lib/cores";
 import { fullPaymentKey, planCollection } from "@/lib/bookingCollection";
@@ -39,6 +40,8 @@ export async function GET(req: NextRequest) {
     // PTN-3: channel (all | direct | partner | web | admin | chat) + partnerId = "Nguồn bán" filter
     for (const key of ["date", "roomId", "status", "bookingType", "depositStatus", "createdBy", "createdFrom", "createdTo", "sortBy", "sortDir", "page", "channel", "partnerId"] as const) {
       const v = searchParams.get(key)?.trim();
+      // owner 2026-12-13: the "Nguồn bán" filter is for the quản lí only (ignored for other roles)
+      if ((key === "channel" || key === "partnerId") && !can(staff.role, "partner_sales.view")) continue;
       if (v) query[key] = v;
     }
     if (search) query.search = search;
