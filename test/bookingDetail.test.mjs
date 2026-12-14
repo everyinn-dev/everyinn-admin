@@ -234,3 +234,28 @@ test("toLegacyBookingRow maps incidentalFee and incidentalReason correctly", () 
   assert.equal(mapped.incidental_reason, "Đền bù vỡ ly");
   assert.equal(mapped.total_price, 450000);
 });
+
+test("owner rule 15/12: Core's room price, live charges and price lines reach the drawer item", async () => {
+  const { bookingRowToItem } = await import("../src/lib/bookingClosure.ts");
+  const dto = {
+    ...sampleBookingDto,
+    pricing: {
+      ...sampleBookingDto.pricing,
+      totalPrice: 650000,
+      pricingMode: "fixed",
+      roomPrice: 600000,
+      liveCharges: 50000,
+      lines: [
+        { code: "base", label: "Giá phòng (giá chốt partner)", amount: 600000 },
+        { code: "incidental", label: "Phát sinh: Đền bù ly", amount: 50000 },
+      ],
+    },
+  };
+  const row = toLegacyBookingRow(dto);
+  assert.equal(row.room_price, 600000);
+  assert.equal(row.live_charges, 50000);
+  const item = bookingRowToItem(row);
+  assert.equal(item.pricingMode, "fixed");
+  assert.equal(item.roomPrice + item.liveCharges, item.totalPrice);
+  assert.deepEqual(item.priceLines.map((l) => l.amount), [600000, 50000]);
+});

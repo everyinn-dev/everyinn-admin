@@ -359,7 +359,6 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
               initialBooking={currentBooking}
               onSuccess={handleEditSuccess}
               onCancel={() => setMode("view")}
-              isManager={isManager}
               isPartner={!!currentBooking.partner}
               onRequestRebook={() => {
                 // Booking type / price plan cannot be edited: close the form and open the cancel flow (refund) to re-create.
@@ -595,8 +594,26 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
                   {Number(currentBooking.totalPrice).toLocaleString("vi-VN")} đ
                 </div>
 
-                {/* Itemized 4-part Bill Breakdown */}
-                {currentBooking.basePrice !== undefined && (
+                {/* Owner rule 2026-12-15: Core's own lines — a fixed price is one room-price line + each live charge */}
+                {(currentBooking.priceLines?.length ?? 0) > 0 && (
+                  <div className="pt-2 border-t border-emerald-200/60 space-y-1 text-xs">
+                    {currentBooking.priceLines!.map((l, i) => (
+                      <div key={`${l.code}-${i}`} className={`flex justify-between ${l.amount < 0 ? "text-rose-700 font-semibold" : l.code === "base" ? "text-slate-600" : "text-amber-800 font-semibold"}`}>
+                        <span>{l.label}:</span>
+                        <span className="font-mono font-bold">
+                          {l.amount < 0 ? "-" : l.code === "base" ? "" : "+"}
+                          {Math.abs(l.amount).toLocaleString("vi-VN")} đ
+                        </span>
+                      </div>
+                    ))}
+                    {currentBooking.pricingMode === "fixed" && (
+                      <p className="text-[11px] text-slate-500">Giá phòng đã chốt + phát sinh = giá cuối của đơn.</p>
+                    )}
+                  </div>
+                )}
+
+                {/* Itemized 4-part Bill Breakdown (until the full booking with Core's lines is loaded) */}
+                {!(currentBooking.priceLines?.length) && currentBooking.basePrice !== undefined && (
                   <div className="pt-2 border-t border-emerald-200/60 space-y-1 text-xs">
                     <div className="flex justify-between text-slate-600">
                       <span>Giá cơ bản ({currentBooking.numGuests || 2} khách):</span>

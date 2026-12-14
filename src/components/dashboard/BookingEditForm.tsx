@@ -26,9 +26,7 @@ interface BookingEditFormProps {
   onCancel: () => void;
   /** "Huỷ & tạo lại": the booking type cannot be changed here, so the drawer opens the cancel flow instead. */
   onRequestRebook?: () => void;
-  /** Owner rule 2026-12-14: only a quản lí types the final total (and a custom price). */
-  isManager?: boolean;
-  /** Partner booking: its total is the agreed price, edited in the drawer's Partner block. */
+  /** Partner booking: the room price is the agreed price (the commission follows the partner's rate). */
   isPartner?: boolean;
 }
 
@@ -85,7 +83,6 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
   onSuccess,
   onCancel,
   onRequestRebook,
-  isManager = false,
   isPartner = false,
 }) => {
   const toast = useToast();
@@ -143,8 +140,8 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
   // Owner rule 2026-12-14: an edit never re-prices and never applies a promotion. Core answers the kept total (what a
   // save stores) and a suggestion (kept + rate-table change); only a quản lí stores another "Tổng tiền cuối".
   const [editQuote, setEditQuote] = useState<EditQuote | null>(null);
-  const [finalTyped, setFinalTyped] = useState<number | null>(null);
-  const [finalReason, setFinalReason] = useState("");
+  const [roomTyped, setRoomTyped] = useState<number | null>(null);
+  const [roomReason, setRoomReason] = useState("");
   // "Settle in the same step" (EI-FINANCE-ONTOLOGY-001 §8): collect the increase (ticked) / hand back the decrease (NOT ticked).
   const [collectMove, setCollectMove] = useState<MoneyMove>(initialMove(true));
   const [refundMove, setRefundMove] = useState<MoneyMove>(initialMove(false));
@@ -373,7 +370,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
   const initialStayKey = useRef<string | null>(null);
   useEffect(() => {
     setEditQuote(null);
-    setFinalTyped(null); // the suggestion follows the new stay
+    setRoomTyped(null); // the suggestion follows the new stay
     if (loadingInitial) return;
     if (initialStayKey.current === null) initialStayKey.current = stayKey; // the booking as loaded: kept = current total
     let alive = true;
@@ -402,12 +399,13 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stayKey, loadingInitial]);
 
-  // The total the save stores: the manager's final total (prefilled with the suggestion), else the kept total.
-  const canSetTotal = isManager && !isPartner;
-  const keptTotal = editQuote?.keptTotal ?? null;
-  const shownFinal = finalTyped ?? editQuote?.suggestedTotal ?? keptTotal;
-  const newTotal = canSetTotal ? shownFinal : keptTotal;
-  const finalChanged = canSetTotal && shownFinal !== null && keptTotal !== null && shownFinal !== keptTotal;
+  // Owner rule 2026-12-15: final = room price (time + room) + live charges. Any staff member may set the room price
+  // (prefilled with Core's suggestion, reason required when it changes); the live charges stay on top.
+  const keptRoom = editQuote?.keptRoomPrice ?? null;
+  const shownRoom = roomTyped ?? editQuote?.suggestedRoomPrice ?? keptRoom;
+  const liveCharges = editQuote?.liveCharges ?? 0;
+  const roomChanged = shownRoom !== null && keptRoom !== null && shownRoom !== keptRoom;
+  const newTotal = shownRoom !== null ? shownRoom + liveCharges : null;
   const settlement = editQuote && newTotal !== null ? editSettlement(editQuote.currentTotal, newTotal, editQuote.netReceived) : null;
   const newBalance = editQuote && newTotal !== null ? newTotal - editQuote.netReceived : 0;
   const settleKey = `${stayKey}|${newTotal ?? ""}`;
@@ -462,8 +460,8 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
       ...(customPriceChanged ? { customPrice } : {}),
     };
 
-    if (finalChanged && !finalReason.trim()) {
-      const err = "Vui lòng nhập lý do sửa tổng tiền.";
+    if (roomChanged && !roomReason.trim()) {
+      const err = "Vui lòng nhập lý do sửa giá phòng.";
       setErrorMessage(err);
       toast.warning(err, "Thiếu lý do");
       return;
@@ -494,8 +492,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
           ...(customPriceChanged ? { customPrice } : {}),
           note,
           closingNote,
-          ...(finalChanged ? { finalTotal: shownFinal } : {}),
-          ...(finalChanged || (needsMoneyReason && moneyReason.trim()) ? { reason: [finalChanged ? finalReason.trim() : "", needsMoneyReason ? moneyReason.trim() : ""].filter(Boolean).join(" · ") } : {}),
+          ...(roomChanged ? { roomPrice: shownRoom, reason: roomReason.trim() } : {}),
           ...(settle ? { settle } : {}),
         }),
       });
@@ -629,7 +626,8 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
           onChangeCheckinTime={setCustomCheckinTime}
           onChangeCheckoutDate={setCustomCheckoutDate}
           onChangeCheckoutTime={setCustomCheckoutTime}
-          onChangeCustomPrice={isManager ? setCustomPrice : () => toast.warning("Chỉ quản lý sửa được giá tuỳ chỉnh.", "Không đủ quyền")}
+          onChangeCustomPrice={setCustomPrice}
+          hidePrice
         />
       )}
 
@@ -646,7 +644,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-rose-800/90 mt-0.5">
-                Ưu đãi đã tính lúc thanh toán — sửa đơn không áp / tính lại ưu đãi. Tổng tiền chỉ đổi khi quản lý nhập “Tổng tiền cuối”.
+                Ưu đãi đã tính lúc thanh toán — sửa đơn không áp / tính lại ưu đãi. Giá chỉ đổi khi nhập “Giá phòng chốt”.
               </p>
             </div>
           </div>
@@ -674,48 +672,47 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
         </div>
       )}
 
-      {/* Owner rule 2026-12-14: the total of the booking after this save (no re-price, no promotion). */}
-      {editQuote && keptTotal !== null && (
+      {/* Owner rule 2026-12-15: room price (time + room) — any staff member; the live charges are added on top. */}
+      {editQuote && keptRoom !== null && (
         <div className="space-y-2 rounded-xl border border-indigo-300 bg-indigo-50 p-3.5">
-          <p className="text-xs font-bold text-indigo-900 uppercase tracking-wide">Tổng tiền cuối của đơn</p>
-          {canSetTotal ? (
-            <>
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Tổng tiền cuối"
-                value={(shownFinal ?? 0).toLocaleString("vi-VN")}
-                onChange={(e) => setFinalTyped(Math.max(0, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0))}
-                className="w-full rounded-xl bg-white border border-indigo-300 px-3.5 py-2 text-base font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
-              />
-              <div className="flex flex-wrap gap-1.5 text-[11px]">
-                <button type="button" className="rounded-lg border border-indigo-200 bg-white px-2 py-1" onClick={() => setFinalTyped(keptTotal)}>
-                  Giữ nguyên {keptTotal.toLocaleString("vi-VN")} đ
-                </button>
-                {editQuote.suggestedTotal !== keptTotal && (
-                  <button type="button" className="rounded-lg border border-indigo-200 bg-white px-2 py-1" onClick={() => setFinalTyped(editQuote.suggestedTotal)}>
-                    Gợi ý theo bảng giá {editQuote.suggestedTotal.toLocaleString("vi-VN")} đ
-                  </button>
-                )}
-              </div>
-              {finalChanged && (
-                <input
-                  type="text"
-                  maxLength={500}
-                  value={finalReason}
-                  onChange={(e) => setFinalReason(e.target.value)}
-                  placeholder="Lý do sửa tổng tiền (bắt buộc), VD: Khách ở thêm 1 đêm, chốt giá 1.200.000"
-                  className="w-full rounded-xl bg-white border border-indigo-300 px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
-                />
-              )}
-              <p className="text-[11px] text-indigo-800">Số này là giá trị cuối của đơn: không áp ưu đãi, không tính lại theo bảng giá.</p>
-            </>
-          ) : (
-            <p className="text-xs text-indigo-900">
-              <b>{keptTotal.toLocaleString("vi-VN")} đ</b> — {isPartner ? "đơn partner: sửa Giá chốt ở khối Partner (quản lý)." : "tổng tiền giữ nguyên khi sửa giờ / phòng; chỉ quản lý sửa được tổng tiền."}
-            </p>
+          <label htmlFor="room-price" className="block text-xs font-bold text-indigo-900 uppercase tracking-wide">
+            {isPartner ? "Giá chốt partner (giá phòng, chưa gồm phát sinh)" : "Giá phòng chốt (chưa gồm phát sinh)"}
+          </label>
+          <input
+            id="room-price"
+            type="text"
+            inputMode="numeric"
+            value={(shownRoom ?? 0).toLocaleString("vi-VN")}
+            onChange={(e) => setRoomTyped(Math.max(0, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0))}
+            className="w-full rounded-xl bg-white border border-indigo-300 px-3.5 py-2 text-base font-bold text-slate-900 focus:outline-none focus:border-indigo-600"
+          />
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            <button type="button" className="rounded-lg border border-indigo-200 bg-white px-2 py-1" onClick={() => setRoomTyped(keptRoom)}>
+              Giữ nguyên {keptRoom.toLocaleString("vi-VN")} đ
+            </button>
+            {editQuote.pricingMode === "rate_table" && editQuote.suggestedRoomPrice !== keptRoom && (
+              <button type="button" className="rounded-lg border border-indigo-200 bg-white px-2 py-1" onClick={() => setRoomTyped(editQuote.suggestedRoomPrice)}>
+                Gợi ý theo bảng giá {editQuote.suggestedRoomPrice.toLocaleString("vi-VN")} đ
+              </button>
+            )}
+          </div>
+          {roomChanged && (
+            <input
+              type="text"
+              maxLength={500}
+              aria-label="Lý do sửa giá phòng"
+              value={roomReason}
+              onChange={(e) => setRoomReason(e.target.value)}
+              placeholder="Lý do sửa giá phòng (bắt buộc), VD: Khách ở thêm 1 đêm, chốt giá 1.200.000"
+              className="w-full rounded-xl bg-white border border-indigo-300 px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600"
+            />
           )}
-          <p className="text-[11px] text-indigo-800">Hiện {editQuote.currentTotal.toLocaleString("vi-VN")} đ · đã thu ròng {editQuote.netReceived.toLocaleString("vi-VN")} đ.</p>
+          <p className="text-[11px] text-indigo-900">
+            Giá phòng {(shownRoom ?? 0).toLocaleString("vi-VN")} đ + phát sinh {liveCharges.toLocaleString("vi-VN")} đ = <b>giá cuối {(newTotal ?? 0).toLocaleString("vi-VN")} đ</b>
+          </p>
+          <p className="text-[11px] text-indigo-800">
+            Sửa giờ / phòng / giá sẽ ghi đè giá của đơn: không áp ưu đãi, không tính lại theo bảng giá{isPartner ? "; hoa hồng partner tự tính lại theo % (trừ khi quản lý đã sửa tay)" : ""}. Hiện {editQuote.currentTotal.toLocaleString("vi-VN")} đ · đã thu ròng {editQuote.netReceived.toLocaleString("vi-VN")} đ.
+          </p>
         </div>
       )}
 

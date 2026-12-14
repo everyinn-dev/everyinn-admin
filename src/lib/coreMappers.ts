@@ -627,6 +627,10 @@ export interface CoreBookingDto {
     totalPrice: number;
     originalPrice: number | null;
     isFinal: boolean;
+    pricingMode?: "fixed" | "rate_table";
+    roomPrice?: number;
+    liveCharges?: number;
+    lines?: Array<{ code: string; label: string; amount: number }>;
   };
   promotion: { id: string; code: string | null; name: string; version: number; discountAmount: number } | null;
   loyalty: {
@@ -743,6 +747,10 @@ export function toLegacyBookingRow(d: CoreBookingDto): Booking {
     incidental_reason: p.incidentalReason ?? (p as any).incidental_reason ?? null,
     discount_amount: p.discountAmount,
     total_price: p.totalPrice,
+    pricing_mode: p.pricingMode,
+    room_price: p.roomPrice,
+    live_charges: p.liveCharges,
+    price_lines: Array.isArray(p.lines) ? p.lines.map((l) => ({ code: l.code, label: l.label, amount: l.amount })) : undefined,
     original_price: u(p.originalPrice),
 
     promotion_id: u(d.promotion?.id),

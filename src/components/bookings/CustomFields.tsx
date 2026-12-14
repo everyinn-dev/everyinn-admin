@@ -20,6 +20,8 @@ interface CustomFieldsProps {
   onChangeCheckoutDate: (date: string) => void;
   onChangeCheckoutTime: (time: string) => void;
   onChangeCustomPrice: (price: number) => void;
+  /** Edit form: the price is the "Giá phòng chốt" field instead (owner rule 2026-12-15). */
+  hidePrice?: boolean;
 }
 
 export const CustomFields: React.FC<CustomFieldsProps> = ({
@@ -33,6 +35,7 @@ export const CustomFields: React.FC<CustomFieldsProps> = ({
   onChangeCheckoutDate,
   onChangeCheckoutTime,
   onChangeCustomPrice,
+  hidePrice = false,
 }) => {
   const todayStr = useMemo(() => getVnToday(), []);
 
@@ -177,7 +180,7 @@ export const CustomFields: React.FC<CustomFieldsProps> = ({
       </div>
 
       {/* Custom Price Input */}
-      <div className="p-3.5 rounded-xl bg-fuchsia-50/70 border border-fuchsia-200 space-y-2">
+      {!hidePrice && <div className="p-3.5 rounded-xl bg-fuchsia-50/70 border border-fuchsia-200 space-y-2">
         <div className="flex items-center justify-between">
           <label className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
             <span>💰</span>
@@ -218,9 +221,9 @@ export const CustomFields: React.FC<CustomFieldsProps> = ({
         </div>
 
         <p className="text-[11px] text-slate-600 font-medium">
-          💡 Với đơn tuỳ chỉnh, số tiền trên sẽ được khóa làm tổng tiền thanh toán trực tiếp của đơn đặt.
+          💡 Với đơn tuỳ chỉnh, số tiền trên là giá phòng chốt của đơn; phát sinh (nếu có) cộng thêm vào sau.
         </p>
-      </div>
+      </div>}
     </div>
   );
 };

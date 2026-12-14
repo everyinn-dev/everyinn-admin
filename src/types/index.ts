@@ -270,6 +270,11 @@ export interface Booking extends ControlFields {
   incidental_reason?: string | null;
   discount_amount: number;
   total_price: number;
+  /** Owner rule 2026-12-15: final = room price + live charges (Core pricing.lines) */
+  pricing_mode?: "fixed" | "rate_table";
+  room_price?: number;
+  live_charges?: number;
+  price_lines?: PriceLine[];
 
   hold_expires_at?: string;
   payment_confirmed_at?: string;
@@ -348,6 +353,13 @@ export interface EventLog {
 }
 
 // Gantt response types
+/** One line of Core's price breakdown (pricing.lines). */
+export interface PriceLine {
+  code: string;
+  label: string;
+  amount: number;
+}
+
 export interface GanttBookingItem {
   id: string;
   /** LSB-5: "web" = the guest booked on the landing page by themself; PTN-3: "partner" */
@@ -380,6 +392,10 @@ export interface GanttBookingItem {
   incidentalFee?: number;
   incidentalReason?: string | null;
   discountAmount?: number;
+  pricingMode?: "fixed" | "rate_table";
+  roomPrice?: number;
+  liveCharges?: number;
+  priceLines?: PriceLine[];
   promotionName?: string | null;
   totalPrice: number;
   status: BookingStatus;

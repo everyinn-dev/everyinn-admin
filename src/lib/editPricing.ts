@@ -32,6 +32,12 @@ export interface EditQuote {
   /** hint for "Tổng tiền cuối": kept + (new − old rate table), never a promotion */
   suggestedTotal: number;
   tableDelta: number;
+  /** owner rule 2026-12-15: final = room price + live charges */
+  pricingMode: "fixed" | "rate_table";
+  roomPrice: number;
+  liveCharges: number;
+  keptRoomPrice: number;
+  suggestedRoomPrice: number;
 }
 
 /**

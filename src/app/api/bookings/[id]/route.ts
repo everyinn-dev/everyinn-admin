@@ -233,11 +233,12 @@ export async function PATCH(
       // bookingType is locked on edit (Core: 422 BOOKING_TYPE_LOCKED) — only forwarded so Core can refuse a change.
       if (body.bookingType) updatePayload.bookingType = body.bookingType;
       if (typeof body.reason === "string" && body.reason.trim()) updatePayload.reason = body.reason.trim().slice(0, 500);
-      // Owner rule 2026-12-14: an edit never re-prices; a quản lí may set the final total (Core enforces role + reason).
-      if (body.finalTotal !== undefined && body.finalTotal !== null) {
-        const ft = Number(body.finalTotal);
-        if (!Number.isInteger(ft) || ft < 0) return Response.json({ error: "Tổng tiền cuối không hợp lệ.", code: "VALIDATION_FAILED", details: { field: "finalTotal" } }, { status: 400 });
-        updatePayload.finalTotal = ft;
+      // Owner rule 2026-12-15: final = room price + live charges; any staff member may set the room price (Core
+      // requires a reason when it changes and overwrites the booking's money).
+      if (body.roomPrice !== undefined && body.roomPrice !== null) {
+        const rp = Number(body.roomPrice);
+        if (!Number.isInteger(rp) || rp < 0) return Response.json({ error: "Giá phòng không hợp lệ.", code: "VALIDATION_FAILED", details: { field: "roomPrice" } }, { status: 400 });
+        updatePayload.roomPrice = rp;
       }
       if (body.checkinAt) updatePayload.checkinAt = body.checkinAt;
       if (body.checkoutAt) updatePayload.checkoutAt = body.checkoutAt;

@@ -5,7 +5,7 @@ import { toHttpError } from "@/lib/apiError";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const FIELDS = ["roomId", "checkinAt", "checkoutAt", "earlyCheckinHours", "lateCheckoutHours", "numGuests", "customPrice", "dropPromotion"] as const;
+const FIELDS = ["roomId", "checkinAt", "checkoutAt", "earlyCheckinHours", "lateCheckoutHours", "numGuests", "customPrice", "roomPrice", "incidentalFee", "dropPromotion"] as const;
 
 /**
  * POST /api/bookings/[id]/modify-quote — both prices of a stay edit from Booking Core (EI-FINANCE-ONTOLOGY-001 Q2):
