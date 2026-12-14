@@ -359,6 +359,8 @@ export const BookingDetailDrawer: React.FC<BookingDetailDrawerProps> = ({
               initialBooking={currentBooking}
               onSuccess={handleEditSuccess}
               onCancel={() => setMode("view")}
+              isManager={isManager}
+              isPartner={!!currentBooking.partner}
               onRequestRebook={() => {
                 // Booking type / price plan cannot be edited: close the form and open the cancel flow (refund) to re-create.
                 setMode("view");

@@ -127,6 +127,14 @@ export const BookingForm: React.FC<BookingFormProps> = ({
   const [customPrice, setCustomPrice] = useState<number>(0);
   const [selectedPromotion, setSelectedPromotion] = useState<Promotion | null>(null);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
+  // owner rule 2026-12-14: a custom (hand-typed) booking takes no promotion — the typed price is the final price
+  const changeType = (t: BookingType) => {
+    setBookingType(t);
+    if (t === "custom") {
+      setSelectedPromotion(null);
+      setDiscountAmount(0);
+    }
+  };
 
   // Money collected at creation (EI-FINANCE-ONTOLOGY-001): nothing is recorded as paid unless staff say so.
   const [collection, setCollection] = useState<CollectionMode>("full");
@@ -481,9 +489,9 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         lateCheckoutHours: calculatedLateHours,
         numGuests,
         customPrice: bookingType === "custom" ? customPrice : 0,
-        promotionId: selectedPromotion?.id || null,
-        promotionCode: selectedPromotion?.code || null,
-        discountAmount: currentPricing?.discountAmount || 0,
+        promotionId: bookingType === "custom" ? null : selectedPromotion?.id || null,
+        promotionCode: bookingType === "custom" ? null : selectedPromotion?.code || null,
+        discountAmount: bookingType === "custom" ? 0 : currentPricing?.discountAmount || 0,
         note: note.trim(),
         closingNote: closingNote.trim(),
         status: "confirmed",
@@ -700,7 +708,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
       {/* 2. Booking Type & Time Specs (With Room Selection At Bottom) */}
       <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <BookingTypeTabs selectedType={bookingType} onChangeType={setBookingType} />
+          <BookingTypeTabs selectedType={bookingType} onChangeType={changeType} />
 
           {/* Guest Count Selector (Haven max 2, Signature max 4) */}
           {selectedRoom && (
@@ -751,7 +759,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
             durationHours={hourlyDuration}
             hourlySlots={hourlySlots}
             cappingWarning={rawPricing?.cappingWarning}
-            onSwitchBookingType={(target) => setBookingType(target)}
+            onSwitchBookingType={(target) => changeType(target)}
             onChangeDate={setHourlyDate}
             onChangeHour={setHourlyCheckinHour}
             onChangeDuration={setHourlyDuration}
@@ -793,7 +801,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
                 `${String(Math.min(20, 12 + dayuseLateHours)).padStart(2, "0")}:00`
               );
               if (rawPricing) setCustomPrice(rawPricing.totalPrice);
-              setBookingType("custom");
+              changeType("custom");
             }}
           />
         )}
@@ -858,8 +866,11 @@ export const BookingForm: React.FC<BookingFormProps> = ({
         </div>
       </div>
 
-      {/* Promotion Selector */}
-      {selectedRoom && rawPricing && (
+      {/* Promotion Selector — not for a custom booking (owner rule 2026-12-14) */}
+      {bookingType === "custom" && (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">Đơn tuỳ chỉnh không áp mã ưu đãi — giá nhập vào là giá cuối của đơn.</p>
+      )}
+      {selectedRoom && rawPricing && bookingType !== "custom" && (
         <PromotionSelector
           roomClass={selectedRoom.room_class}
           roomId={selectedRoom.id}

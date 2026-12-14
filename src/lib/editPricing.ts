@@ -25,7 +25,13 @@ export interface EditQuote {
   currentRates: EditPriceOption;
   /** null for a hand-typed (custom) price: the typed price is the deal. */
   keepAgreed: EditPriceOption | null;
+  /** always false since the owner rule of 2026-12-14 (no re-price on edit) */
   choiceRequired: boolean;
+  /** what a save stores without a final total: current + incidental change + custom price change */
+  keptTotal: number;
+  /** hint for "Tổng tiền cuối": kept + (new − old rate table), never a promotion */
+  suggestedTotal: number;
+  tableDelta: number;
 }
 
 /**
