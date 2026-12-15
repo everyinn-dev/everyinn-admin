@@ -42,6 +42,28 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * Copies text that is still being fetched. Safari (iPhone / iPad) only lets a page write the clipboard inside the
+ * click itself: `writeText` after an `await fetch` throws NotAllowedError. `clipboard.write` with a ClipboardItem
+ * whose value is a Promise is started inside the click and filled in when the fetch resolves (Safari, Chrome, Edge).
+ * Returns null when that path is unavailable / refused, so the caller falls back to `copyTextToClipboard`.
+ */
+function startLazyClipboardWrite(text: Promise<string | null>): Promise<boolean> | null {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") return null;
+  try {
+    const blob = text.then((t) => {
+      if (t === null) throw new Error("no text");
+      return new Blob([t], { type: "text/plain" });
+    });
+    return navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]).then(
+      () => true,
+      () => false,
+    );
+  } catch {
+    return null;
+  }
+}
+
 const ROOM_SOURCE_LABEL: Record<string, string> = {
   override: "mã riêng",
   range: "theo khoảng ngày",
@@ -82,6 +104,7 @@ export function DoorCodeCard({
   const [roomAt, setRoomAt] = useState("");
   const [note, setNote] = useState("");
   const [link, setLink] = useState<BookingCheckinLinkResult | null>(null);
+  const [manualCopy, setManualCopy] = useState<string | null>(null);
 
   const qs = `roomId=${encodeURIComponent(roomId)}&checkinAt=${encodeURIComponent(new Date(checkinAt).toISOString())}&checkoutAt=${encodeURIComponent(new Date(checkoutAt).toISOString())}`;
 
@@ -222,12 +245,21 @@ export function DoorCodeCard({
   };
 
   const copyMessage = async (rotate = false) => {
-    const l = await getLink(rotate);
+    setManualCopy(null);
+    // start the clipboard write inside the click (before any await) — see startLazyClipboardWrite
+    const linkP = getLink(rotate);
+    const lazy = startLazyClipboardWrite(linkP.then((r) => r?.message ?? null));
+    const l = await linkP;
     if (!l) return;
-    if (await copyTextToClipboard(l.message)) {
+    const copied = (lazy ? await lazy : false) || (await copyTextToClipboard(l.message));
+    if (copied) {
       flash("msg");
       toast.success(rotate ? "Đã đổi link (link cũ hết hiệu lực) và sao chép tin nhắn mới." : "Đã sao chép tin nhắn + link check-in. Dán gửi khách qua Zalo/IG nhé.");
-    } else toast.error("Không sao chép được.");
+    } else {
+      // the browser refused every clipboard path: show the message so staff can select and copy it by hand
+      setManualCopy(l.message);
+      toast.warning("Trình duyệt không cho tự sao chép. Tin nhắn hiện bên dưới: chạm giữ để chọn và sao chép.");
+    }
     if (l.missing.length) toast.warning(`Đơn này còn thiếu ${l.missing.map((m) => (m === "gate" ? "mã cổng" : "mã phòng")).join(" + ")}: trang khách sẽ báo "Home đang cập nhật mã".`);
   };
 
@@ -449,6 +481,16 @@ export function DoorCodeCard({
             <button type="button" disabled={!!busy} onClick={() => void copyMessage(true)} className="py-2 px-1 text-xs sm:text-[11px] font-semibold text-slate-500 hover:text-rose-700 hover:underline cursor-pointer">
               Đổi link (gửi nhầm người)
             </button>
+          )}
+          {manualCopy && (
+            <textarea
+              readOnly
+              aria-label="Tin nhắn + link check-in để sao chép"
+              value={manualCopy}
+              rows={5}
+              onFocus={(e) => e.currentTarget.select()}
+              className="w-full mt-1 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-slate-800"
+            />
           )}
         </div>
       )}
