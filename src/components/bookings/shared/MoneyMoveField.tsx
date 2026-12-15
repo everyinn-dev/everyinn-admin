@@ -14,7 +14,7 @@ export interface MoneyMove {
   method: PaymentMethod;
 }
 
-export const initialMove = (on: boolean): MoneyMove => ({ on, amount: 0, touched: false, method: "cash" });
+export const initialMove = (on: boolean): MoneyMove => ({ on, amount: 0, touched: false, method: "bank_transfer" }); // owner 2026-12-15: transfers first
 
 /** The amount that will be recorded: 0 when the option is unavailable / unticked, else typed-or-default, within the cap. */
 export function moveAmount(move: MoneyMove, slot: SettleSlot): number {

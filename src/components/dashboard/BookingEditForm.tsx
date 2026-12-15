@@ -14,7 +14,7 @@ import { DayUseFields } from "../bookings/DayUseFields";
 import { CustomFields } from "../bookings/CustomFields";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
-import { editSettlement, pendingMoneyChoice, type EditQuote } from "@/lib/editPricing";
+import { editSettlement, type EditQuote } from "@/lib/editPricing";
 import { MoneyMoveField, initialMove, moveAmount, type MoneyMove } from "../bookings/shared/MoneyMoveField";
 import { useToast } from "../ui/Toast";
 import { classLabel, classMeta } from "@/lib/roomClasses";
@@ -142,11 +142,10 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
   const [editQuote, setEditQuote] = useState<EditQuote | null>(null);
   const [roomTyped, setRoomTyped] = useState<number | null>(null);
   const [roomReason, setRoomReason] = useState("");
-  // "Settle in the same step" (EI-FINANCE-ONTOLOGY-001 §8): collect the increase (ticked) / hand back the decrease (NOT ticked).
-  // owner 2026-12-15: nothing is ticked by default — staff choose "ghi ngay" or "để sau" explicitly
-  const [collectMove, setCollectMove] = useState<MoneyMove>(initialMove(false));
-  const [moneyLater, setMoneyLater] = useState(false);
-  const [refundMove, setRefundMove] = useState<MoneyMove>(initialMove(false));
+  // "Settle in the same step" (EI-FINANCE-ONTOLOGY-001 §8). Owner 2026-12-15: money moves by bank transfer, so both the
+  // collect and the refund are ticked by default (method = chuyển khoản); staff untick to leave it in the balance.
+  const [collectMove, setCollectMove] = useState<MoneyMove>(initialMove(true));
+  const [refundMove, setRefundMove] = useState<MoneyMove>(initialMove(true));
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
@@ -412,11 +411,9 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
   const newBalance = editQuote && newTotal !== null ? newTotal - editQuote.netReceived : 0;
   const settleKey = `${stayKey}|${newTotal ?? ""}`;
   useEffect(() => {
-    setCollectMove(initialMove(false));
-    setRefundMove(initialMove(false));
-    setMoneyLater(false);
+    setCollectMove(initialMove(true));
+    setRefundMove(initialMove(true));
   }, [settleKey]);
-  const moneyQuestion = pendingMoneyChoice(settlement, { collectOn: collectMove.on, refundOn: refundMove.on, later: moneyLater });
   const totalMoves = editQuote !== null && newTotal !== null && newTotal !== editQuote.currentTotal;
   const collectNow = settlement ? moveAmount(collectMove, settlement.collect) : 0;
   const refundNow = settlement ? moveAmount(refundMove, settlement.refund) : 0;
@@ -469,15 +466,6 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
       const err = "Vui lòng nhập lý do sửa giá phòng.";
       setErrorMessage(err);
       toast.warning(err, "Thiếu lý do");
-      return;
-    }
-    if (moneyQuestion) {
-      const err =
-        moneyQuestion === "collect"
-          ? "Giá tăng: chọn “Khách trả thêm ngay” (ghi thu) hoặc “Để sau” trước khi lưu."
-          : "Giá giảm và khách đang trả thừa: chọn “Hoàn lại khách ngay” hoặc “Để sau” trước khi lưu.";
-      setErrorMessage(err);
-      toast.warning(err, "Xác nhận chênh lệch tiền");
       return;
     }
     void stayBody;
@@ -732,7 +720,7 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
 
       {/* Money of the price change: collect the increase / hand back the decrease in the same save. */}
       {editQuote && newTotal !== null && settlement && (totalMoves || settlement.collect.available || settlement.refund.available) && (
-        <div className={`space-y-2 rounded-xl border p-3.5 ${moneyQuestion ? "border-amber-400 bg-amber-50" : "border-emerald-300 bg-emerald-50"}`}>
+        <div className={`space-y-2 rounded-xl border p-3.5 border-emerald-300 bg-emerald-50`}>
           <p className="text-xs font-bold text-emerald-900 uppercase tracking-wide">
             Chênh lệch tiền sau khi sửa {newTotal > editQuote.currentTotal ? `(+${(newTotal - editQuote.currentTotal).toLocaleString("vi-VN")} đ)` : newTotal < editQuote.currentTotal ? `(−${(editQuote.currentTotal - newTotal).toLocaleString("vi-VN")} đ)` : ""}
           </p>
@@ -744,26 +732,8 @@ export const BookingEditForm: React.FC<BookingEditFormProps> = ({
           {!settlement.collect.available && !settlement.refund.available && (
             <p className="text-[11px] text-slate-600">Không có khoản nào cần thu / hoàn ngay — số còn phải thu được cập nhật theo giá mới.</p>
           )}
-          <MoneyMoveField id="edit-collect" label="Khách trả thêm ngay" amountLabel="Số tiền thu (VNĐ)" offHint="Chưa thu: phần tăng nằm trong “còn phải thu” cho tới khi bạn ghi ở Sổ thu tiền." slot={settlement.collect} move={collectMove} onChange={(m) => { setCollectMove(m); if (m.on) setMoneyLater(false); }} />
-          <MoneyMoveField id="edit-refund" label="Hoàn lại khách ngay" amountLabel="Số tiền hoàn (VNĐ)" offHint="Chưa hoàn: khách đang giữ thừa tiền cho tới khi bạn ghi hoàn ở Sổ thu tiền." slot={settlement.refund} move={refundMove} onChange={(m) => { setRefundMove(m); if (m.on) setMoneyLater(false); }} />
-          {(settlement.collect.available || settlement.refund.available) && (
-            <label className="flex items-center gap-2 text-[11px] font-bold text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                className="accent-amber-600"
-                checked={moneyLater}
-                onChange={(e) => {
-                  setMoneyLater(e.target.checked);
-                  if (e.target.checked) {
-                    setCollectMove(initialMove(false));
-                    setRefundMove(initialMove(false));
-                  }
-                }}
-              />
-              {settlement.collect.available ? "Để sau — chưa thu, ghi ở Sổ thu tiền khi khách trả" : "Để sau — chưa hoàn, ghi ở Sổ thu tiền khi hoàn"}
-            </label>
-          )}
-          {moneyQuestion && <p className="text-[11px] font-semibold text-amber-800">Chọn ghi {moneyQuestion === "collect" ? "thu" : "hoàn"} ngay hoặc “Để sau” trước khi lưu.</p>}
+          <MoneyMoveField id="edit-collect" label="Khách trả thêm ngay" amountLabel="Số tiền thu (VNĐ)" offHint="Chưa thu: phần tăng nằm trong “còn phải thu” cho tới khi bạn ghi ở Sổ thu tiền." slot={settlement.collect} move={collectMove} onChange={setCollectMove} />
+          <MoneyMoveField id="edit-refund" label="Hoàn lại khách ngay" amountLabel="Số tiền hoàn (VNĐ)" offHint="Chưa hoàn: khách đang giữ thừa tiền cho tới khi bạn ghi hoàn ở Sổ thu tiền." slot={settlement.refund} move={refundMove} onChange={setRefundMove} />
         </div>
       )}
 

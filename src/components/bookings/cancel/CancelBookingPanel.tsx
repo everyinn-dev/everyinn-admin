@@ -41,7 +41,7 @@ export const CancelBookingPanel: React.FC<CancelBookingPanelProps> = ({ booking,
   const [note, setNote] = useState("");
   const [refundChoice, setRefundChoice] = useState<RefundChoice>(received > 0 && initial?.defaultRefund === "full" ? "full" : "none");
   const [partialAmount, setPartialAmount] = useState(received);
-  const [refundMethod, setRefundMethod] = useState<RefundMethod>("cash");
+  const [refundMethod, setRefundMethod] = useState<RefundMethod>("bank_transfer");
   const [refundReference, setRefundReference] = useState("");
   const { run, submitting, error } = useBookingCommand({ onError });
 

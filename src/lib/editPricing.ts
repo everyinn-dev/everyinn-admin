@@ -73,18 +73,6 @@ export function editSettlement(currentTotal: number, newTotal: number, netReceiv
   };
 }
 
-/**
- * Owner 2026-12-15: when an edit changes the price and money can move (collect the increase / refund the decrease),
- * staff must say so explicitly — "ghi ngay" (tick) or "để sau" — never a silent default. Returns the question to
- * answer, or null when nothing is pending.
- */
-export function pendingMoneyChoice(s: EditSettlement | null, o: { collectOn: boolean; refundOn: boolean; later: boolean }): "collect" | "refund" | null {
-  if (!s || o.later) return null;
-  if (s.collect.available && !o.collectOn) return "collect";
-  if (s.refund.available && !o.refundOn) return "refund";
-  return null;
-}
-
 /** What the staff member will have to do with the money after saving with `mode`. */
 export function balanceHint(q: EditQuote, mode: PricingMode): { kind: "collect" | "refund" | "settled"; amount: number } {
   const opt = mode === "keep_agreed" && q.keepAgreed ? q.keepAgreed : q.currentRates;

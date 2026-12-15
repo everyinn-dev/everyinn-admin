@@ -55,7 +55,7 @@ export const LedgerSection: React.FC<LedgerSectionProps> = ({ booking, isManager
 
   const open = (action: LedgerAction, amount = 0, extra: { reason?: string; entryId?: string } = {}) => {
     setError("");
-    setForm({ action, amount, method: action === "transfer" ? "other" : "cash", occurredAt: vnLocalInputValue(Date.now()), reason: extra.reason ?? "", entryId: extra.entryId, toBookingId: "" });
+    setForm({ action, amount, method: action === "transfer" ? "other" : "bank_transfer", occurredAt: vnLocalInputValue(Date.now()), reason: extra.reason ?? "", entryId: extra.entryId, toBookingId: "" });
   };
 
   useEffect(() => {

@@ -116,17 +116,3 @@ test("planSettlement: payment ≤ due, refund ≤ held over ≤ received; reason
   assert.equal(planSettlement({ kind: "payment", amount: 5000, method: "crypto" }, after, "x", NOW).kind, "error");
   assert.deepEqual(planSettlement({ kind: "payment", amount: 5000, method: "cash" }, { due: 0, overpaid: 0, netReceived: 0 }, "x", NOW), { kind: "none" }); // nothing due
 });
-
-test("owner 15/12: a price change that moves money needs an explicit choice — ghi ngay or để sau", async () => {
-  const { editSettlement, pendingMoneyChoice } = await import("../src/lib/editPricing.ts");
-  const up = editSettlement(500000, 560000, 500000);
-  assert.equal(pendingMoneyChoice(up, { collectOn: false, refundOn: false, later: false }), "collect");
-  assert.equal(pendingMoneyChoice(up, { collectOn: true, refundOn: false, later: false }), null);
-  assert.equal(pendingMoneyChoice(up, { collectOn: false, refundOn: false, later: true }), null);
-  const down = editSettlement(500000, 400000, 500000);
-  assert.equal(pendingMoneyChoice(down, { collectOn: false, refundOn: false, later: false }), "refund");
-  assert.equal(pendingMoneyChoice(down, { collectOn: false, refundOn: true, later: false }), null);
-  // price down but the guest has paid less than the new price: nothing to refund, nothing to ask
-  assert.equal(pendingMoneyChoice(editSettlement(500000, 400000, 100000), { collectOn: false, refundOn: false, later: false }), null);
-  assert.equal(pendingMoneyChoice(null, { collectOn: false, refundOn: false, later: false }), null);
-});

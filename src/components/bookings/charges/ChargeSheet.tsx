@@ -45,7 +45,7 @@ export const ChargeSheet: React.FC<ChargeSheetProps> = ({ booking, initialKind, 
   const [paidNow, setPaidNow] = useState(true);
   const [collectAmount, setCollectAmount] = useState(0);
   const [collectTouched, setCollectTouched] = useState(false);
-  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("cash");
+  const [collectMethod, setCollectMethod] = useState<PaymentMethod>("bank_transfer");
   const { run, submitting, error } = useBookingCommand({ onError });
 
   const timeKind = isTimeKind(kind);

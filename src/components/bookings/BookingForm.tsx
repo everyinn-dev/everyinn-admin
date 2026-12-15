@@ -138,7 +138,7 @@ export const BookingForm: React.FC<BookingFormProps> = ({
 
   // Money collected at creation (EI-FINANCE-ONTOLOGY-001): nothing is recorded as paid unless staff say so.
   const [collection, setCollection] = useState<CollectionMode>("full");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("bank_transfer");
   const isDeposit = collection === "deposit";
   const setIsDeposit = (on: boolean) => setCollection(on ? "deposit" : "none");
   const [depositAmount, setDepositAmount] = useState<number>(0);

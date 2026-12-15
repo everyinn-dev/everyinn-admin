@@ -131,9 +131,9 @@ const VoidChargePanel: React.FC<{
   onVoided: (result: { booking: Record<string, unknown>; message: string; paymentError?: string | null }) => void;
 }> = ({ booking, line, onError, onDismiss, onVoided }) => {
   const [reason, setReason] = useState("");
-  // If the guest had already paid this charge, the sheet offers to hand the money back in the same step (NOT ticked:
-  // a refund is money going out, staff say so explicitly).
-  const [refundMove, setRefundMove] = useState<MoneyMove>(initialMove(false));
+  // If the guest had already paid this charge, the sheet offers to hand the money back in the same step.
+  // Owner 2026-12-15: ticked by default (money moves by bank transfer); staff untick to keep it as credit.
+  const [refundMove, setRefundMove] = useState<MoneyMove>(initialMove(true));
   const netReceived = (booking.paidAmount ?? 0) - (booking.refundAmount ?? 0);
   const refundSlot = editSettlement(booking.totalPrice, booking.totalPrice - line.fee, netReceived).refund;
   const refundNow = moveAmount(refundMove, refundSlot);
