@@ -2608,6 +2608,18 @@
           "rooms": { "type": "array", "items": { "type": "object" } },
           "rates": { "type": "object" },
           "roomRates": { "type": "object", "description": "RP-2: per selling room id { combo3h, overnight, dayroom, extraHourFee } — the room's own list price while room pricing is on, else its class price", "additionalProperties": { "type": "object" } },
+          "roomPromoRates": {
+            "type": "object",
+            "description": "PC-4: per selling room id { combo3h, overnight, dayroom } promo-applied preview for a standard 1-guest stay starting today (VN), computed by the Core pricing engine",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "combo3h": { "type": ["object", "null"] },
+                "overnight": { "type": ["object", "null"] },
+                "dayroom": { "type": ["object", "null"] }
+              }
+            }
+          },
           "roomPricing": { "$ref": "#/components/schemas/RoomPricingSwitch" },
           "promoNightly": { "$ref": "#/components/schemas/RoomPricingSwitch", "description": "RP-6: true = promotions discount only the nights they cover" },
           "extraGuest": { "type": "object" },
