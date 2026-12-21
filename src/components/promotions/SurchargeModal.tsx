@@ -314,6 +314,9 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
               onChange={(e) => setPriority(e.target.value)}
               className="w-full rounded-xl bg-white border border-slate-300 px-3 py-2 text-xs font-mono font-bold text-slate-900"
             />
+            <p className="mt-1 text-[10px] leading-snug text-slate-500">
+              Mỗi đêm chỉ áp dụng 1 quy tắc ngày lễ (không cộng dồn). Nên tách phạm vi phòng/ngày/hình thức rõ ràng hoặc đặt ưu tiên cao hơn.
+            </p>
           </div>
         </div>
 
@@ -394,11 +397,22 @@ export const SurchargeModal: React.FC<SurchargeModalProps> = ({
             {/* HS-1: optional rooms — none selected = every room of the selected classes */}
             <div className="flex items-center justify-between gap-2 pt-1">
               <label className="text-xs font-bold text-slate-700 block">Phòng áp dụng:</label>
-              {roomIds.length > 0 ? (
-                <button type="button" onClick={() => setRoomIds([])} className="text-[11px] font-bold text-slate-500 hover:text-slate-800">
-                  Bỏ chọn phòng
-                </button>
-              ) : null}
+              <div className="flex items-center gap-2">
+                {roomGroups.some(([, list]) => list.length > 0) ? (
+                  <button
+                    type="button"
+                    onClick={() => setRoomIds(roomGroups.flatMap(([, list]) => list.map((r) => r.id)))}
+                    className="text-[11px] font-bold text-sky-700 hover:text-sky-900"
+                  >
+                    Chọn tất cả
+                  </button>
+                ) : null}
+                {roomIds.length > 0 ? (
+                  <button type="button" onClick={() => setRoomIds([])} className="text-[11px] font-bold text-slate-500 hover:text-slate-800">
+                    Bỏ chọn phòng
+                  </button>
+                ) : null}
+              </div>
             </div>
             {roomIds.length === 0 ? <p className="text-[11px] text-slate-500">Tất cả phòng của hạng đã chọn</p> : null}
             {roomGroups.map(([propertyId, groupRooms]) => (

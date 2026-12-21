@@ -1,10 +1,18 @@
 "use client";
 
-import React from "react";
-import { SurchargeRule } from "@/types";
+import React, { useState } from "react";
+import { BookingType, SurchargeRule } from "@/types";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { clearCache, CACHE_KEY } from "@/lib/localCache";
+import { useRooms } from "@/lib/useRooms";
+
+const BOOKING_TYPE_LABEL: Record<BookingType, string> = {
+  hourly: "Theo giờ",
+  overnight: "Qua đêm",
+  dayuse: "Theo ngày",
+  custom: "Tuỳ chỉnh",
+};
 
 interface SurchargesListProps {
   rules: SurchargeRule[];
@@ -22,6 +30,52 @@ export const SurchargesList: React.FC<SurchargesListProps> = ({
   onCreateNew,
 }) => {
   const toast = useToast();
+  const rooms = useRooms(true);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleToggle = async (rule: SurchargeRule) => {
+    try {
+      setTogglingId(rule.id);
+      const nextActive = rule.is_active === 1 ? 0 : 1;
+      const res = await fetch(`/api/surcharges/${rule.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: nextActive, expectedVersion: rule.version ?? 1 }),
+      });
+      if (!res.ok) {
+        const data = (await res.json()) as any;
+        throw new Error(data.error || "Không thể đổi trạng thái quy tắc phụ thu.");
+      }
+      clearCache(CACHE_KEY.CONFIGS);
+      toast.success(nextActive === 1 ? "Đã bật quy tắc phụ thu." : "Đã tắt quy tắc phụ thu.", "Thành công");
+      onRefresh();
+    } catch (err: any) {
+      toast.error(err.message || "Lỗi khi cập nhật quy tắc phụ thu.", "Lỗi");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const formatRoomScope = (rule: SurchargeRule) => {
+    const ids = rule.applicable_room_ids ?? [];
+    if (ids.length === 0) return "";
+    const inClass = rooms.filter((r) => !rule.applicable_room_classes.length || rule.applicable_room_classes.includes(r.room_class));
+    const selectedSet = new Set(ids);
+    if (inClass.length > 0) {
+      const excluded = inClass.filter((r) => !selectedSet.has(r.id));
+      if (excluded.length > 0 && excluded.length <= 2) {
+        return ` · Mọi phòng trừ ${excluded.map((r) => r.room_number).join(", ")}`;
+      }
+    }
+    const labels = ids.map((id) => rooms.find((r) => r.id === id)?.room_number ?? id);
+    return ` · Phòng: ${labels.join(", ")}`;
+  };
+
+  const formatBookingTypes = (rule: SurchargeRule) => {
+    const types = rule.applicable_booking_types ?? [];
+    if (types.length === 0 || types.length >= 4) return "Mọi hình thức";
+    return types.map((t) => BOOKING_TYPE_LABEL[t] ?? t).join(", ");
+  };
 
   const handleDelete = async (rule: SurchargeRule) => {
     if (!window.confirm(`Bạn có chắc muốn xóa quy tắc phụ thu "${rule.name}"?`)) return;
@@ -120,28 +174,45 @@ export const SurchargesList: React.FC<SurchargesListProps> = ({
                 <div>
                   🏨 Hạng phòng:{" "}
                   <strong>
-                    {rule.applicable_room_classes.length >= 3 ? "Mọi hạng phòng" : rule.applicable_room_classes.join(", ").toUpperCase()}
+                    {rule.applicable_room_classes.length === 0 || rule.applicable_room_classes.length >= 3 ? "Mọi hạng phòng" : rule.applicable_room_classes.join(", ").toUpperCase()}
                   </strong>
-                  {rule.applicable_room_ids?.length ? ` · ${rule.applicable_room_ids.length} phòng` : ""}
+                  {formatRoomScope(rule)}
+                </div>
+                <div>
+                  🛏️ Hình thức: <strong>{formatBookingTypes(rule)}</strong>
                 </div>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => onEdit(rule)}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                disabled={togglingId === rule.id}
+                onClick={() => handleToggle(rule)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  rule.is_active === 1
+                    ? "bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200"
+                    : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
+                } disabled:opacity-50`}
               >
-                ✏️ Chỉnh sửa
+                {rule.is_active === 1 ? "⏸ Tạm tắt" : "▶ Bật lại"}
               </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(rule)}
-                className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700"
-              >
-                🗑️ Xóa
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onEdit(rule)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                >
+                  ✏️ Chỉnh sửa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(rule)}
+                  className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700"
+                >
+                  🗑️ Xóa
+                </button>
+              </div>
             </div>
           </div>
         ))}
