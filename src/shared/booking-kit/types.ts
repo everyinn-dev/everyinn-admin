@@ -140,6 +140,7 @@ export interface SearchResult {
   bookingWindow: { maxAdvanceDays: number; maxDate: string };
   warnings?: { code: string; message: string }[];
   shiftSummary?: { code: string; label: string; checkinAt: string; checkoutAt: string; availableRooms: number; past: boolean }[];
+  planPromoRates?: Record<string, Record<"combo3h" | "overnight" | "dayroom", PromoRatePreview | null>>;
   rooms: SearchRoom[];
 }
 

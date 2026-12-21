@@ -2275,6 +2275,18 @@
                 "past": { "type": "boolean" }
               }
             }
+          },
+          "planPromoRates": {
+            "type": "object",
+            "description": "Only with includePlanRates + applyPublicPromotions: per returned room id { combo3h, overnight, dayroom } promo-applied preview for the searched stay date (and dayuse checkout / overnight shift), computed by the Core pricing engine.",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "combo3h": { "type": ["object", "null"] },
+                "overnight": { "type": ["object", "null"] },
+                "dayroom": { "type": ["object", "null"] }
+              }
+            }
           }
         }
       },
@@ -2980,6 +2992,7 @@
                   "roomClass": { "$ref": "#/components/schemas/RoomClass" },
                   "propertyId": { "type": "string", "description": "MP-2: only this branch; absent = every active branch (group results by room.propertyId)" },
                   "applyPublicPromotions": { "type": "boolean", "description": "AI-8: add price.promotion + price.total with the best eligible public promotion (tier-restricted ones are skipped — no phone here)." },
+                  "includePlanRates": { "type": "boolean", "description": "Add planPromoRates per returned room for the searched stay date (requires applyPublicPromotions)." },
                   "includeAddons": { "type": "boolean", "description": "LSB-1: overnight add-on buttons per room" },
                   "includeShiftSummary": { "type": "boolean", "description": "LSB-1: free rooms per overnight shift" },
                   "channel": { "enum": ["web", "admin", "chat"], "description": "web = self-booking rules enforced (landing-bff implies web)" }
