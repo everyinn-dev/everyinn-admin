@@ -43,7 +43,7 @@ test("UI-consumed DTOs match the contract (settings, escalation, conversation, d
     busyUntil: null,
     quietHours: { enabled: true, start: "01:30", end: "07:15", holdBufferMinutes: 30 },
     busy: { active: false, reason: null, until: null },
-    hotline: "0906 314 109",
+    hotline: "0985 845 514",
     defaultHoldMinutes: 15,
     depositPercent: 50,
     depositMinLeadDays: 5,
