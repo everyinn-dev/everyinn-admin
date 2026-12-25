@@ -1050,6 +1050,8 @@ export interface CorePromotionDto {
   isStackable?: boolean;
   stackPriority?: number;
   exclusionRules?: { days: number[]; bookingTypes: BookingType[] }[];
+  /** MKT-3a: non-VI display copy keyed by locale code */
+  translations?: Record<string, { name?: string; description?: string | null }>;
   usageLimit: number | null;
   maxUsesPerGuest?: number | null;
   usedCount: number;
@@ -1108,6 +1110,9 @@ export function promotionExtrasFromBody(body: Record<string, any>): Record<strin
   if (priority !== undefined && priority !== null && priority !== "") out.stackPriority = Number(priority);
   const rules = pick("exclusion_rules", "exclusionRules");
   if (rules !== undefined) out.exclusionRules = Array.isArray(rules) ? rules.filter((r: any) => Array.isArray(r?.days) && r.days.length > 0) : [];
+  if (body.translations !== undefined && body.translations !== null && typeof body.translations === "object" && !Array.isArray(body.translations)) {
+    out.translations = body.translations;
+  }
   return out;
 }
 
@@ -1145,6 +1150,7 @@ export function toLegacyPromotion(p: CorePromotionDto): Promotion & { version: n
     is_stackable: p.isStackable ? 1 : 0,
     stack_priority: p.stackPriority ?? 100,
     exclusion_rules: p.exclusionRules ?? [],
+    translations: p.translations ?? {},
     usage_limit: p.usageLimit ?? null,
     max_uses_per_guest: p.maxUsesPerGuest ?? null,
     used_count: p.usedCount,

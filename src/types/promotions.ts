@@ -45,11 +45,17 @@ export interface PromotionCampaign {
   description: string | null;
   /** PC-3: content lines written in Admin (the card's lines on the landing) */
   contentLines: string[];
+  /** MKT-3a: non-VI card copy keyed by locale code ('en', 'ko', 'ja'…) */
+  translations?: Record<string, { title?: string; lines?: string[] }>;
   /** PC-3: shown to guests on the landing */
   isPublic: boolean;
   sortOrder: number;
   display?: CampaignDisplay;
   suggestedLines?: string[];
+  /** MKT-3a: auto-generated dayuse-only card lines per locale (e.g. { en: [...] }) */
+  suggestedTranslations?: Record<string, string[]>;
+  /** MKT-3a: count of live public dayuse-eligible promotions in this campaign */
+  dayusePromoCount?: number;
   warnings?: string[];
   startDate: string | null;
   endDate: string | null;
@@ -100,6 +106,8 @@ export interface Promotion {
   stack_priority?: number;
   /** PC-1: on these weekdays (0 = CN) not for these booking types (empty = every type) */
   exclusion_rules?: PromotionExclusionRule[];
+  /** MKT-3a: non-VI display copy keyed by locale code ('en', 'ko', 'ja'…) */
+  translations?: Record<string, { name?: string; description?: string | null }>;
   usage_limit: number | null;
   max_uses_per_guest?: number | null;
   used_count: number;
