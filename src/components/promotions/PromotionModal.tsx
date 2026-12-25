@@ -11,6 +11,12 @@ import {
 import { BlackoutPicker, ExclusionMatrix } from "./PromotionExclusions";
 import { ImpactConfirm, type ImpactRequest } from "./ImpactConfirm";
 import { promotionSummary, promotionWarnings, type PromotionDraft } from "@/lib/promotionSummary";
+import {
+  GUEST_TRANSLATION_LOCALES,
+  initPromotionTranslationDrafts,
+  serializePromotionTranslations,
+  type PromotionTranslationDraft,
+} from "@/lib/guestLocales";
 import { BookingType, LoyaltyTier, RoomClass } from "@/types";
 import { Modal } from "../ui/Modal";
 import { Input } from "../ui/Input";
@@ -135,6 +141,9 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
   const [isStackable, setIsStackable] = useState(false);
   const [exclusionRules, setExclusionRules] = useState<PromotionExclusionRule[]>([]);
   const [isPublic, setIsPublic] = useState(false);
+  // MKT-3a: extensible multi-language copy for international landing pages
+  const [trTab, setTrTab] = useState<string>(GUEST_TRANSLATION_LOCALES[0]?.code ?? "en");
+  const [trDrafts, setTrDrafts] = useState<Record<string, PromotionTranslationDraft>>(() => initPromotionTranslationDrafts());
 
   const [isActive, setIsActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -173,6 +182,8 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setCampaignId(src.campaign_id || "");
       setIsStackable(src.is_stackable === 1);
       setExclusionRules(src.exclusion_rules || []);
+      setTrDrafts(initPromotionTranslationDrafts(src.translations));
+      setTrTab(GUEST_TRANSLATION_LOCALES[0]?.code ?? "en");
       setIsPublic(src.is_public === 1);
       setIsActive(src.is_active === 1);
     } else {
@@ -202,6 +213,8 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
       setCampaignId(defaultCampaignId || "");
       setIsStackable(false);
       setExclusionRules([]);
+      setTrDrafts(initPromotionTranslationDrafts());
+      setTrTab(GUEST_TRANSLATION_LOCALES[0]?.code ?? "en");
       setIsPublic(false);
       setIsActive(true);
     }
@@ -383,6 +396,7 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
         campaign_id: campaignId || null,
         is_stackable: isStackable ? 1 : 0,
         exclusion_rules: exclusionRules.filter((r) => r.bookingTypes.some((t) => bookingTypes.includes(t))),
+        translations: serializePromotionTranslations(trDrafts, promotion?.translations),
         is_stackable_with_holiday: isStackableWithHoliday ? 1 : 0,
         is_public: isPublic ? 1 : 0,
         usage_limit: hasUsageLimit && usageLimit !== "" ? Number(usageLimit) : null,
@@ -488,6 +502,96 @@ export const PromotionModal: React.FC<PromotionModalProps> = ({
             />
           </div>
         </div>
+
+        {/* MKT-3a: Extensible Airbnb-style multi-language inputs for international landing pages */}
+        {GUEST_TRANSLATION_LOCALES.length > 0 && (() => {
+          const activeLoc = GUEST_TRANSLATION_LOCALES.find((l) => l.code === trTab) ?? GUEST_TRANSLATION_LOCALES[0]!;
+          const curDraft = trDrafts[activeLoc.code] ?? { name: "", description: "" };
+          const appliesToDayuse = bookingTypes.includes("dayuse");
+          return (
+            <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                  🌐 Bản dịch hiển thị trên Landing quốc tế (Tùy chọn)
+                </span>
+                <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-white border border-slate-200" role="tablist" aria-label="Ngôn ngữ bản dịch ưu đãi">
+                  {GUEST_TRANSLATION_LOCALES.map((loc) => {
+                    const d = trDrafts[loc.code];
+                    const filled = Boolean(d?.name.trim() || d?.description.trim());
+                    const selected = activeLoc.code === loc.code;
+                    return (
+                      <button
+                        key={loc.code}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setTrTab(loc.code)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold transition-all ${
+                          selected ? "bg-sky-600 text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        <span>{loc.label}</span>
+                        {filled && (
+                          <span className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-full text-[9px] font-extrabold ${selected ? "bg-white/25 text-white" : "bg-emerald-100 text-emerald-700"}`}>
+                            ✓
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {!appliesToDayuse && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                  ℹ️ Ưu đãi này không chọn hình thức <strong>Theo Ngày</strong>, nên sẽ tự động ẩn trên các trang ngôn ngữ quốc tế (chỉ bán Phòng Ngày 15:00 – 12:00).
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Tên ưu đãi ({activeLoc.label})
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    placeholder={activeLoc.promoNamePlaceholder}
+                    value={curDraft.name}
+                    onChange={(e) =>
+                      setTrDrafts((prev) => ({
+                        ...prev,
+                        [activeLoc.code]: { ...(prev[activeLoc.code] ?? { name: "", description: "" }), name: e.target.value.slice(0, 160) },
+                      }))
+                    }
+                    className="w-full rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Mô tả ngắn ({activeLoc.label})
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={1000}
+                    placeholder={activeLoc.promoDescPlaceholder}
+                    value={curDraft.description}
+                    onChange={(e) =>
+                      setTrDrafts((prev) => ({
+                        ...prev,
+                        [activeLoc.code]: { ...(prev[activeLoc.code] ?? { name: "", description: "" }), description: e.target.value.slice(0, 1000) },
+                      }))
+                    }
+                    className="w-full rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Để trống nếu muốn trang quốc tế tự hiển thị nhãn ưu đãi chuẩn theo mức giảm giá đã cài đặt.
+              </p>
+            </div>
+          );
+        })()}
 
         {/* PC-1: campaign (Admin grouping; never shown to guests) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">

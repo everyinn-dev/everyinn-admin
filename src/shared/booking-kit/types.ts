@@ -70,6 +70,8 @@ export interface PublicPromotion {
   exclusionRules?: { days: number[]; bookingTypes: string[] }[];
   /** PC-3: the campaign card that lists this promotion (null / absent = on no card) */
   campaignId?: string | null;
+  /** MKT-3a: optional non-VI display copy keyed by locale code ('en', 'ko', 'ja'…); Vietnamese stays in name/description */
+  translations?: Record<string, { name?: string; description?: string | null }>;
 }
 
 /**
@@ -81,6 +83,8 @@ export interface StorefrontCampaign {
   title: string;
   /** the lines shown on the card (Admin's, or Core's suggestion when none were written) */
   lines: string[];
+  /** MKT-3a: optional non-VI card copy keyed by locale code ('en', 'ko', 'ja'…); Vietnamese stays in title/lines */
+  translations?: Record<string, { title?: string; lines?: string[] }>;
   /** stay dates covered: earliest start / latest end of its promotions (null = open) */
   startDate: string | null;
   endDate: string | null;
