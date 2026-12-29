@@ -40,8 +40,9 @@ function DashboardContent() {
   const [month, setMonth] = useState<string>(searchParams.get("month") || vnCurrentMonth);
   const [date, setDate] = useState<string>(searchParams.get("date") || vnToday);
 
-  // Scroll to today trigger
+  // Scroll to today / start of month triggers
   const [scrollTrigger, setScrollTrigger] = useState<number>(0);
+  const [scrollStartTrigger, setScrollStartTrigger] = useState<number>(0);
 
   // Room filter & data (restore from prefs)
   const [roomFilter, setRoomFilter] = useState<"all" | RoomClass>(savedPrefs?.roomFilter ?? "all");
@@ -261,6 +262,12 @@ function DashboardContent() {
     }
   };
 
+  const handleScrollToMonthStart = () => {
+    if (viewMode === "month") {
+      setScrollStartTrigger((prev) => prev + 1);
+    }
+  };
+
   const handleManualRefresh = () => {
     resetPollingInterval();
     fetchData();
@@ -474,6 +481,7 @@ function DashboardContent() {
           currentDate={date}
           onDateChange={handleDateChange}
           onScrollToToday={handleScrollToToday}
+          onScrollToMonthStart={handleScrollToMonthStart}
           roomFilter={roomFilter}
           onFilterChange={setRoomFilter}
           onRefresh={handleManualRefresh}
@@ -501,6 +509,7 @@ function DashboardContent() {
                 currentDate={date}
                 rooms={filteredRooms}
                 scrollTrigger={scrollTrigger}
+                scrollStartTrigger={scrollStartTrigger}
                 onBookingClick={(booking) => setSelectedBooking(booking)}
                 onBlockClick={(block, room) => setSelectedBlockData({ block, room })}
                 onHoldClick={(hold, room) => setSelectedHold({ hold, room })}
@@ -554,6 +563,7 @@ function DashboardContent() {
                   currentDate={date}
                   rooms={filteredRooms}
                   scrollTrigger={scrollTrigger}
+                  scrollStartTrigger={scrollStartTrigger}
                   onBookingClick={(booking) => setSelectedBooking(booking)}
                   onBlockClick={(block, room) => setSelectedBlockData({ block, room })}
                   onHoldClick={(hold, room) => setSelectedHold({ hold, room })}

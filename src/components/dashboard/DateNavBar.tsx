@@ -15,6 +15,7 @@ interface DateNavBarProps {
   currentDate: string; // YYYY-MM-DD
   onDateChange: (date: string) => void;
   onScrollToToday?: () => void;
+  onScrollToMonthStart?: () => void;
   roomFilter: "all" | RoomClass;
   onFilterChange: (filter: "all" | RoomClass) => void;
   /** MP-3: branch filter — rendered only when rooms of 2+ branches are on screen */
@@ -36,6 +37,7 @@ export const DateNavBar: React.FC<DateNavBarProps> = ({
   currentDate,
   onDateChange,
   onScrollToToday,
+  onScrollToMonthStart,
   roomFilter,
   onFilterChange,
   onRefresh,
@@ -175,6 +177,21 @@ export const DateNavBar: React.FC<DateNavBarProps> = ({
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span>📍 Hôm nay ({vnToday.slice(8, 10)}/{vnToday.slice(5, 7)})</span>
               </button>
+
+              {/* Nút Đầu tháng: Cuộn về ngày đầu tiên của tháng đang xem */}
+              {onScrollToMonthStart && (
+                <button
+                  type="button"
+                  onClick={onScrollToMonthStart}
+                  className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs active:scale-95 cursor-pointer"
+                  title={`Cuộn về ngày đầu tiên của ${monthDisplayStr} (01/${mMonth})`}
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                  </svg>
+                  <span>Đầu tháng</span>
+                </button>
+              )}
             </div>
           )}
 

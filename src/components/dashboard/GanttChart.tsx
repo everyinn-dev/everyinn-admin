@@ -25,6 +25,7 @@ interface GanttChartProps {
   onBlockClick?: (block: GanttBlockItem, room: GanttRoomData) => void;
   onHoldClick?: (hold: GanttHoldItem, room: GanttRoomData) => void;
   scrollTrigger?: number; // increments when user clicks "Hôm nay"
+  scrollStartTrigger?: number; // increments when user clicks "Đầu tháng"
 }
 
 export const GanttChart: React.FC<GanttChartProps> = ({
@@ -36,10 +37,12 @@ export const GanttChart: React.FC<GanttChartProps> = ({
   onBlockClick,
   onHoldClick,
   scrollTrigger = 0,
+  scrollStartTrigger = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [nowPx, setNowPx] = useState<number | null>(null);
   const [highlightToday, setHighlightToday] = useState(false);
+  const [highlightFirstDay, setHighlightFirstDay] = useState(false);
   const hasInitialScrolled = useRef(false);
 
   const vnToday = useMemo(() => getVnToday(), []);
@@ -146,12 +149,27 @@ export const GanttChart: React.FC<GanttChartProps> = ({
     }
   };
 
+  // Smooth scroll to start of the currently viewed month
+  const scrollToMonthStart = () => {
+    if (!containerRef.current) return;
+    containerRef.current.scrollTo({ left: 0, behavior: "smooth" });
+    setHighlightFirstDay(true);
+    setTimeout(() => setHighlightFirstDay(false), 1800);
+  };
+
   // Scroll to today on user trigger
   useEffect(() => {
     if (scrollTrigger > 0) {
       scrollToToday();
     }
   }, [scrollTrigger]);
+
+  // Scroll to start of month on user trigger
+  useEffect(() => {
+    if (scrollStartTrigger > 0 && isMonth) {
+      scrollToMonthStart();
+    }
+  }, [scrollStartTrigger, isMonth]);
 
   // Initial scroll to today in month view
   useEffect(() => {
@@ -184,16 +202,22 @@ export const GanttChart: React.FC<GanttChartProps> = ({
 
             {/* Days and Hours Timeline Header */}
             <div className="flex" style={{ width: `${totalTimelineWidth}px` }}>
-              {days.map((day) => (
+              {days.map((day, idx) => (
                 <div
                   key={day.dateStr}
                   id={`gantt-day-${day.dateStr}`}
                   className={`flex flex-col shrink-0 ${
                     day.isToday
                       ? `bg-emerald-50/70 border-r-2 border-emerald-500 ${
-                          highlightToday ? "ring-2 ring-emerald-500 ring-inset" : ""
+                          highlightToday
+                            ? "ring-2 ring-emerald-500 ring-inset"
+                            : highlightFirstDay && idx === 0
+                            ? "ring-2 ring-sky-500 ring-inset"
+                            : ""
                         }`
-                      : "border-r-2 border-slate-300"
+                      : `border-r-2 border-slate-300 ${
+                          highlightFirstDay && idx === 0 ? "ring-2 ring-sky-500 ring-inset" : ""
+                        }`
                   }`}
                   style={{ width: `${dayWidth}px` }}
                 >

@@ -25,6 +25,7 @@ interface MobileVerticalGanttProps {
   onBlockClick?: (block: GanttBlockItem, room: GanttRoomData) => void;
   onHoldClick?: (hold: GanttHoldItem, room: GanttRoomData) => void;
   scrollTrigger?: number;
+  scrollStartTrigger?: number;
 }
 
 const TIME_COL_WIDTH = 54; // px (giảm ~20% từ 68px xuống 54px)
@@ -140,6 +141,7 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
   onBlockClick,
   onHoldClick,
   scrollTrigger = 0,
+  scrollStartTrigger = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const showPartner = usePartnerSalesVisible(); // owner 2026-12-13: quản lí only
@@ -268,12 +270,25 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
     }
   };
 
+  // Smooth scroll to start of the currently viewed month
+  const scrollToMonthStart = () => {
+    if (!containerRef.current) return;
+    containerRef.current.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   // Scroll to today on trigger
   useEffect(() => {
     if (scrollTrigger > 0) {
       scrollToToday();
     }
   }, [scrollTrigger]);
+
+  // Scroll to start of month on trigger
+  useEffect(() => {
+    if (scrollStartTrigger > 0 && isMonth) {
+      scrollToMonthStart();
+    }
+  }, [scrollStartTrigger, isMonth]);
 
   // Initial scroll to today in month view
   useEffect(() => {
@@ -313,16 +328,32 @@ export const MobileVerticalGantt: React.FC<MobileVerticalGanttProps> = ({
           </span>
         </div>
 
-        {nowY !== null && (
-          <button
-            onClick={scrollToToday}
-            className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs active:scale-95"
-            title="Cuộn tới thời gian hiện tại"
-          >
-            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-            <span>Bây giờ ({nowTimeStr})</span>
-          </button>
-        )}
+        <div className="flex items-center gap-1.5">
+          {isMonth && (
+            <button
+              type="button"
+              onClick={scrollToMonthStart}
+              className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 text-xs font-semibold flex items-center gap-1 transition-all shadow-xs active:scale-95"
+              title="Cuộn về ngày đầu tiên của tháng đang xem"
+            >
+              <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 11l7-7 7 7M5 19l7-7 7 7" />
+              </svg>
+              <span>Đầu tháng</span>
+            </button>
+          )}
+
+          {nowY !== null && (
+            <button
+              onClick={scrollToToday}
+              className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs active:scale-95"
+              title="Cuộn tới thời gian hiện tại"
+            >
+              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+              <span>Bây giờ ({nowTimeStr})</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Gantt Scroll Container */}
